@@ -5,9 +5,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -29,36 +29,35 @@ data class ThemeVisualTokens(
     val themeAccent: Color
 )
 
+/**
+ * Website rules: flat fills, one hairline border, pill geometry, no elevation.
+ * The site's cards are essentially invisible until hover, so in-app surfaces
+ * stay close to the field colour and rely on the 1dp outline for separation.
+ */
+@Composable
+internal fun poxTokens(colorScheme: ColorScheme) = ThemeVisualTokens(
+    cardShape = RoundedCornerShape(20.dp),
+    cardBackground = colorScheme.surfaceContainer,
+    cardBorder = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    pillShape = RoundedCornerShape(999.dp),
+    topBarBackground = colorScheme.background,
+    navBarBackground = colorScheme.background,
+    heroGradient = Brush.verticalGradient(
+        listOf(colorScheme.background, colorScheme.surfaceContainerLow)
+    ),
+    accentBrush = Brush.horizontalGradient(
+        listOf(colorScheme.primary, colorScheme.secondary)
+    ),
+    badgeBackground = colorScheme.secondaryContainer,
+    isGlass = false,
+    themeAccent = colorScheme.primary
+)
+
 val material3Tokens: ThemeVisualTokens
     @Composable
-    get() {
-        val colorScheme = MaterialTheme.colorScheme
-        return ThemeVisualTokens(
-            cardShape = RoundedCornerShape(20.dp),
-            cardBackground = colorScheme.surfaceContainer,
-            cardBorder = null,
-            pillShape = RoundedCornerShape(16.dp),
-            topBarBackground = Color.Transparent,
-            navBarBackground = colorScheme.surfaceContainer,
-            heroGradient = Brush.verticalGradient(
-                listOf(
-                    colorScheme.primaryContainer.copy(alpha = 0.90f),
-                    colorScheme.surfaceContainerHigh
-                )
-            ),
-            accentBrush = Brush.horizontalGradient(
-                listOf(
-                    colorScheme.primary,
-                    colorScheme.tertiary
-                )
-            ),
-            badgeBackground = colorScheme.secondaryContainer,
-            isGlass = false,
-            themeAccent = colorScheme.primary
-        )
-    }
+    get() = LocalThemeTokens.current
 
-// Backward-compatibility aliases mapped strictly to Material 3
+// Backward-compatibility aliases from the previous multi-theme era.
 val material3ExpressiveTokens: ThemeVisualTokens @Composable get() = material3Tokens
 val appleLiquidGlassTokens: ThemeVisualTokens @Composable get() = material3Tokens
 val miuiTokens: ThemeVisualTokens @Composable get() = material3Tokens
@@ -67,20 +66,16 @@ val hyperosTokens: ThemeVisualTokens @Composable get() = material3Tokens
 val LocalThemeTokens = staticCompositionLocalOf {
     ThemeVisualTokens(
         cardShape = RoundedCornerShape(20.dp),
-        cardBackground = Color(0xFF1D201F),
-        cardBorder = null,
-        pillShape = RoundedCornerShape(16.dp),
-        topBarBackground = Color.Transparent,
-        navBarBackground = Color(0xFF1D201F),
-        heroGradient = Brush.verticalGradient(
-            listOf(Color(0xFF005138), Color(0xFF1D201F))
-        ),
-        accentBrush = Brush.horizontalGradient(
-            listOf(Color(0xFF6EDCAC), Color(0xFFA5CCDF))
-        ),
-        badgeBackground = Color(0xFF354B40),
+        cardBackground = Color(0xFF0A0978),
+        cardBorder = BorderStroke(1.dp, Color(0xFF2A2A85)),
+        pillShape = RoundedCornerShape(999.dp),
+        topBarBackground = PoxNavy,
+        navBarBackground = PoxNavy,
+        heroGradient = Brush.verticalGradient(listOf(PoxNavy, Color(0xFF0A0978))),
+        accentBrush = Brush.horizontalGradient(listOf(PoxMint, PoxCoral)),
+        badgeBackground = Color(0xFF221F86),
         isGlass = false,
-        themeAccent = Color(0xFF6EDCAC)
+        themeAccent = PoxMint
     )
 }
 
@@ -100,9 +95,10 @@ fun PoxCard(
     } else {
         MaterialTheme.colorScheme.surfaceContainer
     }
-    val defaultBorder = if (isWallpaper && border == null) {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-    } else border
+    val defaultBorder = border ?: BorderStroke(
+        1.dp,
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isWallpaper) 0.55f else 0.40f)
+    )
 
     val effectiveColor = containerColor ?: defaultColor
 

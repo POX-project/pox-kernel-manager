@@ -6,9 +6,10 @@ import androidx.compose.runtime.*
 import com.pox.kernelmanager.PoxApplication
 
 enum class ThemeMode(val displayName: String) {
-    SYSTEM("System Default"),
-    DARK("Dark"),
-    LIGHT("Light")
+    SYSTEM("System"),
+    DARK("Indigo"),
+    LIGHT("Light"),
+    MINT("Mint")
 }
 
 enum class BackgroundMode(val displayName: String) {
@@ -69,16 +70,24 @@ object ThemeManager {
         }
     }
 
+    fun themeLabel(mode: ThemeMode): String = when (mode) {
+        ThemeMode.SYSTEM -> "System"
+        ThemeMode.DARK -> "Indigo"
+        ThemeMode.LIGHT -> "Light"
+        ThemeMode.MINT -> "Mint"
+    }
+
     private fun loadDynamicColor(): Boolean {
-        return prefs.getBoolean(KEY_DYNAMIC_COLOR, true)
+        return prefs.getBoolean(KEY_DYNAMIC_COLOR, false)
     }
 
     private fun loadBackgroundMode(): BackgroundMode {
-        val name = prefs.getString(KEY_BG_MODE, BackgroundMode.BUILTIN_SUNSET.name)
+        // The POX site is a flat colour field; the wallpaper layer is opt-in only.
+        val name = prefs.getString(KEY_BG_MODE, BackgroundMode.PURE_SURFACE.name)
         return try {
-            BackgroundMode.valueOf(name ?: BackgroundMode.BUILTIN_SUNSET.name)
+            BackgroundMode.valueOf(name ?: BackgroundMode.PURE_SURFACE.name)
         } catch (_: Exception) {
-            BackgroundMode.BUILTIN_SUNSET
+            BackgroundMode.PURE_SURFACE
         }
     }
 

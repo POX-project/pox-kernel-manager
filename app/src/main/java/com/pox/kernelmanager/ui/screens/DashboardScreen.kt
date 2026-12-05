@@ -1,6 +1,13 @@
 package com.pox.kernelmanager.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -26,6 +34,7 @@ import com.pox.kernelmanager.ui.components.PoxTopAppBar
 import com.pox.kernelmanager.ui.components.SectionHeader
 import com.pox.kernelmanager.ui.components.StatCard
 import com.pox.kernelmanager.ui.components.StatusBadge
+import com.pox.kernelmanager.ui.viewmodel.DashboardUiState
 import com.pox.kernelmanager.ui.viewmodel.DashboardViewModel
 
 enum class DashboardDetailType {
@@ -81,145 +90,12 @@ fun DashboardScreen(
                 .padding(paddingValues)
                 .verticalScroll(scrollState)
         ) {
-            // Hero Card: Kernel & Device Overview
-            Card(
-                onClick = { activeDetail = DashboardDetailType.KERNEL_INFO },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                                    MaterialTheme.colorScheme.surfaceContainer
-                                )
-                            )
-                        )
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Pox Kernel",
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = uiState.deviceInfo.kernelEdition.ifEmpty { "Mainline" },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primary
-                            ) {
-                                Text(
-                                    text = BuildConfig.VERSION_NAME,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
+            // Hero: the site's oversized wordmark on the flat colour field.
+            HeroBlock(
+                uiState = uiState,
+                onClick = { activeDetail = DashboardDetailType.KERNEL_INFO }
+            )
 
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = uiState.deviceInfo.kernelRelease.ifEmpty { "4.14.357-Pox" },
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (uiState.deviceInfo.commitHash.isNotBlank()) {
-                            Text(
-                                text = "Commit ${uiState.deviceInfo.commitHash}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
-                        }
-                        Text(
-                            text = "${uiState.deviceInfo.deviceModel} (${uiState.deviceInfo.codename}) • ${uiState.deviceInfo.socName}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                        if (uiState.deviceInfo.rootProviderVersion.isNotBlank()) {
-                            Text(
-                                text = uiState.deviceInfo.rootProviderVersion,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            StatusBadge(
-                                text = uiState.deviceInfo.rootProvider.displayName,
-                                isActive = uiState.deviceInfo.rootProvider.isRooted &&
-                                        uiState.deviceInfo.rootGranted,
-                                activeColor = MaterialTheme.colorScheme.primary
-                            )
-                            StatusBadge(
-                                text = "SELinux: ${uiState.deviceInfo.selinuxStatus}",
-                                isActive = uiState.deviceInfo.selinuxStatus.equals("Enforcing", true),
-                                activeColor = MaterialTheme.colorScheme.primary
-                            )
-                            StatusBadge(
-                                text = if (uiState.deviceInfo.noMountActive) "NoMount Active" else "NoMount Inactive",
-                                isActive = uiState.deviceInfo.noMountActive,
-                                activeColor = MaterialTheme.colorScheme.tertiary
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.End,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "Tap for Advanced Kernel Specs →",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
 
             // Section: Battery & Charging Telemetry
             SectionHeader(
@@ -432,6 +308,139 @@ fun DashboardScreen(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HeroBlock(
+    uiState: DashboardUiState,
+    onClick: () -> Unit
+) {
+    val transition = rememberInfiniteTransition(label = "heroCursor")
+    val cursorAlpha by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 650, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "cursorAlpha"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 24.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Text(
+                text = "POX",
+                style = MaterialTheme.typography.displayLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.secondary
+            ) {
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = "kernel control panel",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "_",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = cursorAlpha)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Text(
+            text = uiState.deviceInfo.kernelRelease.ifEmpty { "4.14.357-Pox" },
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (uiState.deviceInfo.commitHash.isNotBlank()) {
+            Text(
+                text = "COMMIT ${uiState.deviceInfo.commitHash}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+        Text(
+            text = "${uiState.deviceInfo.deviceModel} (${uiState.deviceInfo.codename}) // ${uiState.deviceInfo.socName}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+        if (uiState.deviceInfo.rootProviderVersion.isNotBlank()) {
+            Text(
+                text = uiState.deviceInfo.rootProviderVersion,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            StatusBadge(
+                text = uiState.deviceInfo.rootProvider.displayName,
+                isActive = uiState.deviceInfo.rootProvider.isRooted &&
+                    uiState.deviceInfo.rootGranted,
+                activeColor = MaterialTheme.colorScheme.primary
+            )
+            StatusBadge(
+                text = "SELinux: ${uiState.deviceInfo.selinuxStatus}",
+                isActive = uiState.deviceInfo.selinuxStatus.equals("Enforcing", true),
+                activeColor = MaterialTheme.colorScheme.primary
+            )
+            StatusBadge(
+                text = if (uiState.deviceInfo.noMountActive) "NoMount Active" else "NoMount Inactive",
+                isActive = uiState.deviceInfo.noMountActive,
+                activeColor = MaterialTheme.colorScheme.secondary
+            )
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+        Text(
+            text = "TAP FOR ADVANCED KERNEL SPECS →",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 }
 
 @Composable

@@ -642,7 +642,7 @@ fun TerminalConsoleCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F141C))
+        colors = CardDefaults.cardColors(containerColor = com.pox.kernelmanager.ui.theme.PoxNavy)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -654,14 +654,14 @@ fun TerminalConsoleCard(
                     Icon(
                         imageVector = Icons.Default.Terminal,
                         contentDescription = null,
-                        tint = if (isActive) MaterialTheme.colorScheme.primary else Color(0xFF64B5F6)
+                        tint = if (isActive) com.pox.kernelmanager.ui.theme.PoxMint else com.pox.kernelmanager.ui.theme.PoxLight
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Kernel Flasher Console",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = com.pox.kernelmanager.ui.theme.PoxLight
                     )
                 }
 
@@ -685,16 +685,16 @@ fun TerminalConsoleCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 180.dp, max = 280.dp)
-                    .background(Color(0xFF070A0F), RoundedCornerShape(12.dp))
+                    .background(com.pox.kernelmanager.ui.theme.PoxNavy, RoundedCornerShape(12.dp))
                     .padding(10.dp)
             ) {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     items(logs) { line ->
                         val lineColor = when {
-                            line.contains("error", true) || line.contains("failed", true) -> Color(0xFFFF5252)
-                            line.contains("success", true) || line.contains("complete", true) || line.contains("done", true) -> Color(0xFF69F0AE)
-                            line.contains("AnyKernel", true) || line.contains("Pox", true) -> Color(0xFF40C4FF)
-                            else -> Color(0xFFECEFF1)
+                            line.contains("error", true) || line.contains("failed", true) -> com.pox.kernelmanager.ui.theme.PoxCoral
+                            line.contains("success", true) || line.contains("complete", true) || line.contains("done", true) -> com.pox.kernelmanager.ui.theme.PoxMint
+                            line.contains("AnyKernel", true) || line.contains("Pox", true) -> com.pox.kernelmanager.ui.theme.PoxLight
+                            else -> com.pox.kernelmanager.ui.theme.PoxLight.copy(alpha = 0.82f)
                         }
                         Text(
                             text = line,

@@ -2,70 +2,141 @@ package com.pox.kernelmanager.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Material 3 Light Theme Colors (Mint / Emerald Dynamic You Baseline)
-val md_theme_light_primary = Color(0xFF006C4C)
-val md_theme_light_onPrimary = Color(0xFFFFFFFF)
-val md_theme_light_primaryContainer = Color(0xFF8BF8C7)
-val md_theme_light_onPrimaryContainer = Color(0xFF002114)
-val md_theme_light_secondary = Color(0xFF4D6357)
-val md_theme_light_onSecondary = Color(0xFFFFFFFF)
-val md_theme_light_secondaryContainer = Color(0xFFCFE9D8)
-val md_theme_light_onSecondaryContainer = Color(0xFF0A1F16)
-val md_theme_light_tertiary = Color(0xFF3D6373)
-val md_theme_light_onTertiary = Color(0xFFFFFFFF)
-val md_theme_light_tertiaryContainer = Color(0xFFC1E8FC)
-val md_theme_light_onTertiaryContainer = Color(0xFF001F29)
-val md_theme_light_error = Color(0xFFBA1A1A)
-val md_theme_light_errorContainer = Color(0xFFFFDAD6)
-val md_theme_light_onError = Color(0xFFFFFFFF)
-val md_theme_light_onErrorContainer = Color(0xFF410002)
-val md_theme_light_background = Color(0xFFFBFDFA)
-val md_theme_light_onBackground = Color(0xFF191C1B)
-val md_theme_light_surface = Color(0xFFFBFDFA)
-val md_theme_light_onSurface = Color(0xFF191C1B)
-val md_theme_light_surfaceVariant = Color(0xFFDBE5DE)
-val md_theme_light_onSurfaceVariant = Color(0xFF404944)
-val md_theme_light_outline = Color(0xFF707974)
-val md_theme_light_outlineVariant = Color(0xFFBFC9C2)
-val md_theme_light_surfaceContainerLowest = Color(0xFFFFFFFF)
-val md_theme_light_surfaceContainerLow = Color(0xFFF5F7F4)
-val md_theme_light_surfaceContainer = Color(0xFFEFF1EE)
-val md_theme_light_surfaceContainerHigh = Color(0xFFE9EBE8)
-val md_theme_light_surfaceContainerHighest = Color(0xFFE3E5E2)
-val md_theme_light_inverseOnSurface = Color(0xFFEFF1EE)
-val md_theme_light_inverseSurface = Color(0xFF2E312F)
-val md_theme_light_inversePrimary = Color(0xFF6EDCAC)
+/**
+ * POX design palette — lifted 1:1 from poxproject.netlify.app.
+ *
+ * The site runs three flat "slide" palettes (indigo / light / mint), a single
+ * monospace typeface and one accent at a time. No elevation shimmer, no tonal
+ * gradients: flat colour, thin rules, pill chips.
+ */
+val PoxNavy = Color(0xFF030164)
+val PoxLight = Color(0xFFF5F7FD)
+val PoxCoral = Color(0xFFFF4B3E)
+val PoxMint = Color(0xFF00E599)
 
-// Material 3 Dark Theme Colors (Deep Emerald AMOLED Pure Dark)
-val md_theme_dark_primary = Color(0xFF6EDCAC)
-val md_theme_dark_onPrimary = Color(0xFF003825)
-val md_theme_dark_primaryContainer = Color(0xFF005138)
-val md_theme_dark_onPrimaryContainer = Color(0xFFC8E6C9)
-val md_theme_dark_secondary = Color(0xFFB4CCBD)
-val md_theme_dark_onSecondary = Color(0xFF1F352A)
-val md_theme_dark_secondaryContainer = Color(0xFF354B40)
-val md_theme_dark_onSecondaryContainer = Color(0xFFCFE9D8)
-val md_theme_dark_tertiary = Color(0xFFA5CCDF)
-val md_theme_dark_onTertiary = Color(0xFF073544)
-val md_theme_dark_tertiaryContainer = Color(0xFF244C5B)
-val md_theme_dark_onTertiaryContainer = Color(0xFFC1E8FC)
-val md_theme_dark_error = Color(0xFFFFB4AB)
-val md_theme_dark_errorContainer = Color(0xFF93000A)
-val md_theme_dark_onError = Color(0xFF690005)
-val md_theme_dark_onErrorContainer = Color(0xFFFFDAD6)
-val md_theme_dark_background = Color(0xFF111413)
-val md_theme_dark_onBackground = Color(0xFFE1E3DF)
-val md_theme_dark_surface = Color(0xFF111413)
-val md_theme_dark_onSurface = Color(0xFFE1E3DF)
-val md_theme_dark_surfaceVariant = Color(0xFF404944)
-val md_theme_dark_onSurfaceVariant = Color(0xFFC0C9C2)
-val md_theme_dark_outline = Color(0xFF8A938D)
-val md_theme_dark_outlineVariant = Color(0xFF404944)
-val md_theme_dark_surfaceContainerLowest = Color(0xFF0C0F0E)
-val md_theme_dark_surfaceContainerLow = Color(0xFF191C1B)
-val md_theme_dark_surfaceContainer = Color(0xFF1D201F)
-val md_theme_dark_surfaceContainerHigh = Color(0xFF282B29)
-val md_theme_dark_surfaceContainerHighest = Color(0xFF333634)
-val md_theme_dark_inverseOnSurface = Color(0xFF191C1B)
-val md_theme_dark_inverseSurface = Color(0xFFE1E3DF)
-val md_theme_dark_inversePrimary = Color(0xFF006C4C)
+// Indigo slide (default): navy field, light ink, mint accent, coral call-to-action.
+private val PoxIndigoScheme = androidx.compose.material3.darkColorScheme(
+    primary = PoxMint,
+    onPrimary = PoxNavy,
+    primaryContainer = Color(0xFF0B0A78),
+    onPrimaryContainer = PoxLight,
+    inversePrimary = Color(0xFF007A50),
+    secondary = PoxCoral,
+    onSecondary = PoxLight,
+    secondaryContainer = Color(0xFF221F86),
+    onSecondaryContainer = PoxLight,
+    tertiary = PoxLight,
+    onTertiary = PoxNavy,
+    tertiaryContainer = Color(0xFF171580),
+    onTertiaryContainer = PoxLight,
+    background = PoxNavy,
+    onBackground = PoxLight,
+    surface = PoxNavy,
+    onSurface = PoxLight,
+    surfaceVariant = Color(0xFF10107A),
+    onSurfaceVariant = Color(0xFFB7B9E6),
+    surfaceTint = PoxMint,
+    inverseSurface = PoxLight,
+    inverseOnSurface = PoxNavy,
+    error = PoxCoral,
+    onError = PoxLight,
+    errorContainer = Color(0xFF4A0F0C),
+    onErrorContainer = Color(0xFFFFD9D6),
+    outline = Color(0xFF4A4A9E),
+    outlineVariant = Color(0xFF2A2A85),
+    scrim = Color(0xFF000000),
+    surfaceBright = Color(0xFF1B1A88),
+    surfaceDim = Color(0xFF02004A),
+    surfaceContainerLowest = Color(0xFF02004A),
+    surfaceContainerLow = Color(0xFF05046E),
+    surfaceContainer = Color(0xFF0A0978),
+    surfaceContainerHigh = Color(0xFF12117F),
+    surfaceContainerHighest = Color(0xFF1B1A88)
+)
+
+// Light slide: paper field, navy ink, coral accent, mint support.
+private val PoxLightScheme = androidx.compose.material3.lightColorScheme(
+    primary = PoxCoral,
+    onPrimary = PoxLight,
+    primaryContainer = Color(0xFFFFE0DD),
+    onPrimaryContainer = PoxNavy,
+    inversePrimary = Color(0xFFB71C10),
+    secondary = Color(0xFF00A86F),
+    onSecondary = PoxLight,
+    secondaryContainer = Color(0xFFC9F9E6),
+    onSecondaryContainer = PoxNavy,
+    tertiary = PoxNavy,
+    onTertiary = PoxLight,
+    tertiaryContainer = Color(0xFFE1E5F5),
+    onTertiaryContainer = PoxNavy,
+    background = PoxLight,
+    onBackground = PoxNavy,
+    surface = PoxLight,
+    onSurface = PoxNavy,
+    surfaceVariant = Color(0xFFE7EBF7),
+    onSurfaceVariant = Color(0xFF4A4E7E),
+    surfaceTint = PoxCoral,
+    inverseSurface = PoxNavy,
+    inverseOnSurface = PoxLight,
+    error = Color(0xFFBA1A1A),
+    onError = PoxLight,
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
+    outline = Color(0xFF9BA0C4),
+    outlineVariant = Color(0xFFD3D8E8),
+    scrim = Color(0xFF000000),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceDim = Color(0xFFDFE4F4),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF9FAFE),
+    surfaceContainer = Color(0xFFEFF2FB),
+    surfaceContainerHigh = Color(0xFFE7EBF7),
+    surfaceContainerHighest = Color(0xFFDFE4F4)
+)
+
+// Mint slide: mint field, navy ink, navy primary, coral hot action.
+private val PoxMintScheme = androidx.compose.material3.lightColorScheme(
+    primary = PoxNavy,
+    onPrimary = PoxMint,
+    primaryContainer = Color(0xFF00C483),
+    onPrimaryContainer = PoxNavy,
+    inversePrimary = PoxLight,
+    secondary = PoxCoral,
+    onSecondary = PoxLight,
+    secondaryContainer = Color(0xFF00D18D),
+    onSecondaryContainer = PoxNavy,
+    tertiary = PoxNavy,
+    onTertiary = PoxLight,
+    tertiaryContainer = Color(0xFF00D18D),
+    onTertiaryContainer = PoxNavy,
+    background = PoxMint,
+    onBackground = PoxNavy,
+    surface = PoxMint,
+    onSurface = PoxNavy,
+    surfaceVariant = Color(0xFF00D18D),
+    onSurfaceVariant = Color(0xFF0A4A35),
+    surfaceTint = PoxNavy,
+    inverseSurface = PoxNavy,
+    inverseOnSurface = PoxMint,
+    error = Color(0xFF8F1008),
+    onError = PoxLight,
+    errorContainer = PoxCoral,
+    onErrorContainer = PoxLight,
+    outline = Color(0xFF0FA86E),
+    outlineVariant = Color(0xFF10B476),
+    scrim = Color(0xFF000000),
+    surfaceBright = Color(0xFF0BF3A4),
+    surfaceDim = Color(0xFF00BE7B),
+    surfaceContainerLowest = Color(0xFF0BF3A4),
+    surfaceContainerLow = Color(0xFF00E896),
+    surfaceContainer = Color(0xFF00DA8D),
+    surfaceContainerHigh = Color(0xFF00CC84),
+    surfaceContainerHighest = Color(0xFF00BE7B)
+)
+
+internal fun poxSchemeFor(mode: ThemeMode, systemDark: Boolean) = when (mode) {
+    ThemeMode.SYSTEM -> if (systemDark) PoxIndigoScheme else PoxLightScheme
+    ThemeMode.DARK -> PoxIndigoScheme
+    ThemeMode.LIGHT -> PoxLightScheme
+    ThemeMode.MINT -> PoxMintScheme
+}

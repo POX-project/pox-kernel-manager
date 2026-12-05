@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -36,7 +37,7 @@ import com.pox.kernelmanager.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     onNavigateToUpdater: () -> Unit = {},
@@ -115,7 +116,7 @@ fun SettingsScreen(
             // Section 1: Appearance & Material 3 Theme
             SectionHeader(
                 title = "Appearance",
-                subtitle = "Material 3 theme mode, backdrop customization, and Material You"
+                subtitle = "POX themes: indigo, light and mint — plus backdrop customization"
             )
 
             PoxCard(
@@ -128,42 +129,46 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
-                        text = "Theme Mode",
+                        text = "Theme",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    SingleChoiceSegmentedButtonRow(
-                        modifier = Modifier.fillMaxWidth()
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        ThemeMode.entries.forEachIndexed { index, mode ->
-                            SegmentedButton(
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(
                                 selected = themeMode == mode,
                                 onClick = { ThemeManager.setThemeMode(mode) },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeMode.entries.size),
-                                icon = {
-                                    SegmentedButtonDefaults.Icon(active = themeMode == mode) {
-                                        Icon(
-                                            imageVector = when (mode) {
-                                                ThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
-                                                ThemeMode.DARK -> Icons.Default.DarkMode
-                                                ThemeMode.LIGHT -> Icons.Default.LightMode
-                                            },
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            ) {
-                                Text(
-                                    text = mode.displayName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                shape = RoundedCornerShape(999.dp),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = when (mode) {
+                                            ThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
+                                            ThemeMode.DARK -> Icons.Default.DarkMode
+                                            ThemeMode.LIGHT -> Icons.Default.LightMode
+                                            ThemeMode.MINT -> Icons.Default.Palette
+                                        },
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = ThemeManager.themeLabel(mode),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                                 )
-                            }
+                            )
                         }
                     }
                 }

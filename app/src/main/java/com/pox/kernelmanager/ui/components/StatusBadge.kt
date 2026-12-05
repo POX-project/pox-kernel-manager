@@ -14,9 +14,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
+/**
+ * Website chip, sized down: pill geometry, tracked uppercase text, flat fill.
+ * Active chips take the accent; idle chips sit on the field with one hairline.
+ */
 @Composable
 fun StatusBadge(
     text: String,
@@ -25,38 +28,35 @@ fun StatusBadge(
     activeColor: Color = MaterialTheme.colorScheme.primary,
     inactiveColor: Color = MaterialTheme.colorScheme.outline
 ) {
-    val containerColor = if (isActive) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHighest
-    }
     val contentColor = if (isActive) {
-        MaterialTheme.colorScheme.onSecondaryContainer
+        MaterialTheme.colorScheme.onPrimary
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        MaterialTheme.colorScheme.surface
     }
-    val indicatorColor = if (isActive) activeColor else inactiveColor
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = containerColor,
+        shape = RoundedCornerShape(999.dp),
+        color = if (isActive) activeColor else MaterialTheme.colorScheme.onSurface,
+        border = null,
         modifier = modifier
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
-                    .background(indicatorColor, CircleShape)
+                    .size(5.dp)
+                    .background(
+                        if (isActive) contentColor else inactiveColor,
+                        CircleShape
+                    )
             )
             Text(
-                text = text,
+                text = text.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
                 color = contentColor,
-                modifier = Modifier.padding(start = 6.dp)
+                modifier = Modifier.padding(start = 7.dp)
             )
         }
     }
