@@ -1,0 +1,77 @@
+name: WebUI module
+
+# Builds the flashable WebUI module and publishes it to a GitHub release so the
+# modules page can update it in place. module.prop points updateJson at
+# releases/latest/download/module.json, which is the file this workflow attaches.
+
+on:
+  push:
+    branches:
+      - main
+      - feat/webui-module
+    paths:
+      - 'webui-module/**'
+      - '.github/workflows/webui-module.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read module metadata
+        id: meta
+        run: |
+          version=$(sed -n 's/^version=//p' webui-module/module.prop | head -n1)
+          code=$(sed -n 's/^versionCode=//p' webui-module/module.prop | head -n1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "zip=pox-manager-webui-$version.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Build module
+        run: |
+          chmod +x webui-module/build.sh
+          ./webui-module/build.sh --json
+
+      - name: Write changelog
+        run: |
+          {
+            echo "# POX Kernel Manager WebUI ${{ steps.meta.outputs.version }}"
+            echo
+            echo "Built from \`${GITHUB_SHA:0:9}\` on $(date -u '+%Y-%m-%d %H:%M UTC')."
+            echo
+            echo "- Flashable module for KernelSU, APatch and FolkPatch"
+            echo "- Self-update from the modules page or the in-app Updater tab"
+          } > webui-module/dist/CHANGELOG.md
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="webui-v${{ steps.meta.outputs.version }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" \
+              "webui-module/dist/${{ steps.meta.outputs.zip }}" \
+              webui-module/dist/module.json \
+              webui-module/dist/CHANGELOG.md --clobber
+          else
+            gh release create "$tag" \
+              "webui-module/dist/${{ steps.meta.outputs.zip }}" \
+              webui-module/dist/module.json \
+              webui-module/dist/CHANGELOG.md \
+              --title "POX WebUI ${{ steps.meta.outputs.version }}" \
+              --notes-file webui-module/dist/CHANGELOG.md
+          fi
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pox-manager-webui
+          path: |
+            webui-module/dist/${{ steps.meta.outputs.zip }}
+            webui-module/dist/module.json
+          retention-days: 14

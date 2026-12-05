@@ -1,0 +1,74 @@
+#!/sbin/sh
+# POX Manager WebUI — module installer shim.
+#
+# Accepts the arguments every module installer passes:
+#   $1 = API version, $2 = output fd, $3 = zip path
+# Works from recovery (TWRP/OrangeFox), KernelSU/APatch/FolkPatch module
+# installers, and Magisk's `magisk --install-module`.
+
+umask 022
+
+OUTFD="$2"
+ZIPFILE="$3"
+
+ui_print() {
+  if [ -n "$OUTFD" ] && [ "$OUTFD" != "0" ]; then
+    echo "ui_print $1
+ui_print" >&"$OUTFD"
+  fi
+  echo "$1"
+}
+
+abort() {
+  ui_print "! $1"
+  exit 1
+}
+
+[ -n "$ZIPFILE" ] || ZIPFILE="$1"
+[ -f "$ZIPFILE" ] || abort "package path not supplied"
+
+# Resolve a working unzip before anything else touches the archive.
+UNZIP=""
+for u in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
+  [ -x "$u" ] && { UNZIP="$u unzip"; break; }
+done
+[ -n "$UNZIP" ] || { command -v unzip >/dev/null 2>&1 && UNZIP=unzip; }
+[ -n "$UNZIP" ] || abort "no unzip binary available"
+
+# Every root manager gives the installer a scratch directory; fall back to a
+# fixed path when it does not (recovery).
+[ -n "$MODPATH" ] || MODPATH=/data/adb/modules_update/pox_manager_webui
+
+ui_print " "
+ui_print "  POX Kernel Manager WebUI"
+ui_print "  installing to $MODPATH"
+
+rm -rf "$MODPATH"
+mkdir -p "$MODPATH" || abort "cannot create $MODPATH"
+
+$UNZIP -o "$ZIPFILE" -d "$MODPATH" >/dev/null 2>&1 || abort "extraction failed"
+
+# Strip installer-only payload so the served tree stays lean.
+rm -f "$MODPATH/META-INF/com/google/android/update-binary" 2>/dev/null
+rm -f "$MODPATH/META-INF/com/google/android/updater-script" 2>/dev/null
+rm -rf "$MODPATH/META-INF" 2>/dev/null
+
+[ -f "$MODPATH/module.prop" ] || abort "module.prop missing after extraction"
+
+chmod 0755 "$MODPATH/bin/poxd" "$MODPATH/service.sh" "$MODPATH/post-fs-data.sh" \
+           "$MODPATH/action.sh" "$MODPATH/uninstall.sh" 2>/dev/null
+chmod -R 0755 "$MODPATH/webroot" 2>/dev/null
+
+mkdir -p /data/adb/pox 2>/dev/null
+chmod 0700 /data/adb/pox 2>/dev/null
+
+# customize.sh is optional in the module spec but this module ships one.
+if [ -f "$MODPATH/customize.sh" ]; then
+  . "$MODPATH/customize.sh"
+fi
+
+ui_print "-  Installation complete"
+ui_print "-  Reboot, then open the WebUI from the module list"
+ui_print " "
+
+exit 0

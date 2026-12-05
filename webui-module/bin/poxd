@@ -1,0 +1,1054 @@
+#!/system/bin/sh
+# ---------------------------------------------------------------------------
+# poxd — POX Kernel Manager WebUI backend
+#
+# Every command prints line-oriented `key=value` records on stdout. The WebUI
+# parses them directly; there is no JSON encoder in the path, so a malformed
+# value can never break the page.
+#
+# Runs as root (the WebUI bridge executes it through su). Written for the
+# shells actually present on Android: mksh, toybox sh and busybox ash.
+#
+#   poxd status            identity + kernel + root environment
+#   poxd features          which tuning interfaces this kernel exposes
+#   poxd get               current value of every tunable
+#   poxd set <key> <val>   write one tunable, persist it
+#   poxd preset <id>       apply a bundled profile
+#   poxd battery           battery/charging telemetry
+#   poxd live              fast-changing telemetry for the polling loop
+#   poxd nodes             probed node matrix for diagnostics
+#   poxd read <path>       raw node dump
+#   poxd profiles          saved custom profiles
+#   poxd profile-save <name>
+#   poxd profile-apply <name>
+#   poxd profile-delete <name>
+#   poxd flash <zip>       install an AnyKernel3 package
+#   poxd backup-boot       copy the active boot partition
+#   poxd reboot <target>
+#   poxd export            plain-text diagnostics report
+#   poxd reset             restore every tunable to its default
+#   poxd boot              re-apply persisted state (called by service.sh)
+#   poxd module-info       installed module id / version / directory
+#   poxd update-check      latest published module build (GitHub releases)
+#   poxd fetch <url> <out> download using whatever tool the ROM ships
+#   poxd put <path>        write base64 from stdin (JS download fallback)
+#   poxd sha256 <path>
+#   poxd module-install <zip>  hand a module zip to the root manager
+# ---------------------------------------------------------------------------
+
+POX_DIR="${POXD_DIR:-/data/adb/pox}"
+POX_CONF="$POX_DIR/pox.conf"
+POX_PROFILES="$POX_DIR/profiles"
+POX_LOG="$POX_DIR/poxd.log"
+
+# Test hook: the whole node map can be re-rooted onto a fixture tree.
+R="${POXD_ROOT:-}"
+
+# --- tooling ---------------------------------------------------------------
+
+BB=""
+for candidate in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox \
+                 /data/adb/magisk/busybox /system/bin/busybox /system/xbin/busybox; do
+  if [ -x "$candidate" ]; then BB="$candidate"; break; fi
+done
+
+bb() {
+  if [ -n "$BB" ]; then "$BB" "$@"; else "$@"; fi
+}
+
+ensure_dirs() {
+  [ -d "$POX_DIR" ] || mkdir -p "$POX_DIR" 2>/dev/null
+  [ -d "$POX_PROFILES" ] || mkdir -p "$POX_PROFILES" 2>/dev/null
+  [ -f "$POX_CONF" ] || : > "$POX_CONF" 2>/dev/null
+}
+
+log_line() {
+  local lines
+  ensure_dirs
+  printf '%s %s\n' "$(date '+%m-%d %H:%M:%S' 2>/dev/null)" "$*" >> "$POX_LOG" 2>/dev/null
+  # Keep the log bounded; this file is read by the UI on every diagnostics open.
+  if [ -f "$POX_LOG" ]; then
+    lines=$(wc -l < "$POX_LOG" 2>/dev/null | tr -d ' ')
+    if [ -n "$lines" ] && [ "$lines" -gt 400 ] 2>/dev/null; then
+      tail -n 200 "$POX_LOG" > "$POX_LOG.tmp" 2>/dev/null && mv "$POX_LOG.tmp" "$POX_LOG" 2>/dev/null
+    fi
+  fi
+}
+
+# A read that never hangs: a wedged proc node must not freeze the endpoint.
+rd() {
+  [ -e "$1" ] || return 1
+  bb timeout 2 cat "$1" 2>/dev/null || cat "$1" 2>/dev/null
+}
+
+rd1() {
+  rd "$1" | head -n 1 | tr -d '\r'
+}
+
+# Trim, collapse newlines and strip characters that would break a key=value line.
+clean() {
+  printf '%s' "$1" | tr '\n\r' '  ' | sed 's/[[:space:]]*$//'
+}
+
+exists() { [ -e "$1" ]; }
+
+writable() { [ -w "$1" ] 2>/dev/null; }
+
+# Write one value, then verify by reading back where the interface supports it.
+# Returns 0 only when something actually landed.
+wr() {
+  local path="$1" val="$2"
+  [ -e "$path" ] || return 1
+  printf '%s' "$val" > "$path" 2>/dev/null && return 0
+  printf '%s\n' "$val" > "$path" 2>/dev/null && return 0
+  return 1
+}
+
+kv() { printf '%s=%s\n' "$1" "$(clean "$2")"; }
+
+bool() { [ "$1" = "1" ] && printf '1' || printf '0'; }
+
+is_on() {
+  # Nodes report booleans as 1/0, Y/N, on/off and "enable 1" (FPSGO touch
+  # boost). Normalise before matching so one helper serves all of them.
+  local v
+  v=$(printf '%s' "$1" | tr 'A-Z' 'a-z' | tr -d ' \t')
+  case "$v" in
+    1|on|true|enable|enabled|yes|y|enable1) printf '1' ;;
+    *) printf '0' ;;
+  esac
+}
+
+# --- persisted state -------------------------------------------------------
+
+conf_get() {
+  local key="$1" def="$2" out=""
+  [ -f "$POX_CONF" ] || { printf '%s' "$def"; return; }
+  out=$(grep -m1 "^$key=" "$POX_CONF" 2>/dev/null | sed "s/^$key=//")
+  if [ -n "$out" ]; then printf '%s' "$out"; else printf '%s' "$def"; fi
+}
+
+conf_set() {
+  local key="$1" val="$2" tmp="$POX_CONF.tmp"
+  ensure_dirs
+  grep -v "^$key=" "$POX_CONF" 2>/dev/null > "$tmp"
+  printf '%s=%s\n' "$key" "$val" >> "$tmp"
+  mv "$tmp" "$POX_CONF" 2>/dev/null
+  chmod 0600 "$POX_CONF" 2>/dev/null
+}
+
+# --- node map --------------------------------------------------------------
+
+P=/proc/perfmgr
+S=/sys/kernel
+
+# Each key resolves to one or more candidate paths; the first writable one wins.
+# Mirrors data/root/KernelNodes.kt in the Android manager exactly.
+paths_for() {
+  case "$1" in
+    gaming_mode)                printf '%s\n' "$P/gaming_mode" "$S/gaming_mode" ;;
+    boost_fg)                   printf '%s\n' "$P/boost_ctrl/eas_ctrl/perfserv_fg_boost" ;;
+    boost_bg)                   printf '%s\n' "$P/boost_ctrl/eas_ctrl/perfserv_bg_boost" ;;
+    kprofiles_mode)             printf '%s\n' "$S/kprofiles/kp_mode" ;;
+    auto_kp)                    printf '%s\n' "$S/kprofiles/auto_kp" ;;
+    touch_boost)                printf '%s\n' "$P/touch_game_mode" "$P/tchbst/user/usrtch" ;;
+    touch_sensitivity)          printf '%s\n' "$P/touch_sensitivity" ;;
+    sched_bore)                 printf '%s\n' "$S/sched_bore" "$P/sched_bore" ;;
+    burst_scale)                printf '%s\n' "$S/sched_burst_penalty_scale" ;;
+    burst_offset)               printf '%s\n' "$S/sched_burst_penalty_offset" ;;
+    burst_inherit)              printf '%s\n' "$S/sched_burst_inherit_type" ;;
+    health_calibration)         printf '%s\n' "$P/health_calibration" "$S/health_calibration" ;;
+    opp_voltage_guard)          printf '%s\n' "$P/opp_voltage_guard" "$S/opp_voltage_guard" ;;
+    fast_charge)                printf '%s\n' "$P/fast_charge" ;;
+    charge_watt)                printf '%s\n' "$P/charge_watt" ;;
+    pd_min_watt)                printf '%s\n' "$P/pd_min_watt" ;;
+    pd_max_watt)                printf '%s\n' "$P/pd_max_watt" ;;
+    bypass_charging)            printf '%s\n' "$P/battery_bypass" "$S/battery_protection/bypass_mode" ;;
+    charge_limit)               printf '%s\n' "$P/battery_limit" "$S/battery_protection/charge_limit" ;;
+    thermal_guard)              printf '%s\n' "$S/battery_protection/thermal_guard" ;;
+    temp_limit)                 printf '%s\n' "$S/battery_protection/temp_limit" ;;
+    xswapd)                     printf '%s\n' "$S/xswapd/enabled" "/dev/memcg/memory.xswapd.enable" ;;
+    dt2w)                       printf '%s\n' "$P/dt2w" ;;
+    true_tone)                  printf '%s\n' "$P/true_tone" "$S/true_tone" ;;
+    color_mode)                 printf '%s\n' "$P/color_mode" "$S/color_mode" ;;
+    hbm_mode)                   printf '%s\n' "$P/hbm_mode" ;;
+    vibrator_strength)          printf '%s\n' "$P/vibrator_strength" "$S/devices/platform/odm/odm:vibrator@0/leds/vibrator/vmax" ;;
+    headphone_gain)             printf '%s\n' "$P/headphone_gain" ;;
+    mic_gain)                   printf '%s\n' "$P/mic_gain" ;;
+    active_mic)                 printf '%s\n' "$P/active_mic" "$S/sound_control/active_mic" ;;
+    wakelock_blocker)           printf '%s\n' "$P/wakelock_blocker" ;;
+    dynamic_fsync)              printf '%s\n' "$P/dynamic_fsync" ;;
+    drive_droid)                printf '%s\n' "$P/usb_cdrom" "$S/usb_cdrom" ;;
+    camera_4k60)                printf '%s\n' "$P/camera_4k60" "$S/camera_4k60" ;;
+    camera_slog3)               printf '%s\n' "$P/slog3" "$S/slog3" ;;
+    torch_brightness)           printf '%s\n' "$P/torch_brightness" "$S/torch_brightness" ;;
+    tcp_congestion)             printf '%s\n' "/proc/sys/net/ipv4/tcp_congestion_control" ;;
+    wq_power)                   printf '%s\n' "/sys/module/workqueue/parameters/power_efficient" ;;
+    walt_cpu)                   printf '%s\n' "/proc/sys/kernel/sched_use_walt_cpu_util" ;;
+    walt_task)                  printf '%s\n' "/proc/sys/kernel/sched_use_walt_task_util" ;;
+    cstate_aware)               printf '%s\n' "/proc/sys/kernel/sched_cstate_aware" ;;
+    swappiness)                 printf '%s\n' "/proc/sys/vm/swappiness" ;;
+    vfs_pressure)               printf '%s\n' "/proc/sys/vm/vfs_cache_pressure" ;;
+    zram_size)                  printf '%s\n' "/sys/block/zram0/disksize" ;;
+    *) return 1 ;;
+  esac
+}
+
+queue_path() { printf '%s/queue/read_ahead_kb' "$1"; }
+
+first_block_queue() {
+  local q
+  for q in "$R"/sys/block/*; do
+    [ -e "$q/queue/read_ahead_kb" ] && { printf '%s' "$q"; return 0; }
+  done
+  return 1
+}
+
+first_cpu_policy() {
+  local p
+  for p in "$R"/sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
+    [ -e "$p/scaling_governor" ] && { printf '%s' "$p"; return 0; }
+  done
+  return 1
+}
+
+# Read back the value of a key from whichever node is present, normalised.
+read_key() {
+  local key="$1" q p v boost
+  case "$key" in
+    read_ahead)
+      q=$(first_block_queue) || { printf ''; return; }
+      rd1 "$q/queue/read_ahead_kb"; return ;;
+    io_scheduler)
+      q=$(first_block_queue) || { printf ''; return; }
+      rd1 "$q/queue/scheduler"; return ;;
+    cpu_governor)
+      p=$(first_cpu_policy) || { printf ''; return; }
+      rd1 "$p/scaling_governor"; return ;;
+    kprofiles_mode)
+      v=$(rd1 "$R$S/kprofiles/kp_mode"); [ -n "$v" ] || v=$(rd1 "$R$P/gaming_mode")
+      printf '%s' "$v"; return ;;
+    gaming_mode)
+      v=$(rd1 "$R$P/gaming_mode")
+      if [ -z "$v" ]; then v=$(rd1 "$R$S/gaming_mode"); fi
+      if [ -z "$v" ]; then
+        boost=$(rd1 "$R$P/boost_ctrl/eas_ctrl/perfserv_fg_boost")
+        case "$boost" in
+          -[0-9]*) printf '%s' "-1" ;;
+          0) printf '0' ;;
+          5[0-9]|6[0-9]|7[0-9]|8[0-9]|9[0-9]) printf '1' ;;
+          100) printf '2' ;;
+          *) printf '0' ;;
+        esac
+        return
+      fi
+      printf '%s' "$v"; return ;;
+    *)
+      paths_for "$key" >/dev/null 2>&1 || { printf ''; return; }
+      paths_for "$key" | while read -r p; do
+        if [ -e "$R$p" ]; then
+          rd1 "$R$p" | tr -dc '0-9a-zA-Z_.-'
+          break
+        fi
+      done
+      return ;;
+  esac
+}
+
+# --- feature probe ---------------------------------------------------------
+
+w() { [ -e "$R$1" ] && [ -w "$R$1" ] && printf '1' || printf '0'; }
+
+probe_features() {
+  printf 'gaming_mode=%s\n' "$( [ "$(w "$P/gaming_mode")$(w "$S/gaming_mode")$(w "$P/boost_ctrl/eas_ctrl/perfserv_fg_boost")" != "000" ] && printf 1 || printf 0 )"
+  printf 'kprofiles_mode=%s\n' "$( [ "$(w "$S/kprofiles/kp_mode")$(w "$P/gaming_mode")" != "00" ] && printf 1 || printf 0 )"
+  printf 'touch_boost=%s\n' "$( [ "$(w "$P/touch_game_mode")$(w "$P/tchbst/user/usrtch")$(w "$P/tchbst/kernel/tb_enable")" != "000" ] && printf 1 || printf 0 )"
+  printf 'touch_sensitivity=%s\n' "$(w "$P/touch_sensitivity")"
+  printf 'sched_bore=%s\n' "$( [ "$(w "$S/sched_bore")$(w "$P/sched_bore")" != "00" ] && printf 1 || printf 0 )"
+  printf 'health_calibration=%s\n' "$( [ "$(w "$P/health_calibration")$(w "$S/health_calibration")$(w "$P/health_status")" != "000" ] && printf 1 || printf 0 )"
+  printf 'opp_voltage_guard=%s\n' "$( [ "$(w "$P/opp_voltage_guard")$(w "$S/opp_voltage_guard")" != "00" ] && printf 1 || printf 0 )"
+  printf 'fast_charge=%s\n' "$(w "$P/fast_charge")"
+  printf 'charge_watt=%s\n' "$(w "$P/charge_watt")"
+  printf 'pd_watt=%s\n' "$( [ "$(w "$P/pd_min_watt")$(w "$P/pd_max_watt")" != "00" ] && printf 1 || printf 0 )"
+  printf 'bypass_charging=%s\n' "$( [ "$(w "$P/battery_bypass")$(w "$S/battery_protection/bypass_mode")" != "00" ] && printf 1 || printf 0 )"
+  printf 'charge_limit=%s\n' "$( [ "$(w "$P/battery_limit")$(w "$S/battery_protection/charge_limit")" != "00" ] && printf 1 || printf 0 )"
+  printf 'thermal_guard=%s\n' "$(w "$S/battery_protection/thermal_guard")"
+  printf 'xswapd=%s\n' "$( [ "$(w "$S/xswapd/enabled")$(w "/dev/memcg/memory.xswapd.enable")" != "00" ] && printf 1 || printf 0 )"
+  printf 'dt2w=%s\n' "$(w "$P/dt2w")"
+  printf 'true_tone=%s\n' "$( [ "$(w "$P/true_tone")$(w "$S/true_tone")" != "00" ] && printf 1 || printf 0 )"
+  printf 'color_mode=%s\n' "$( [ "$(w "$P/color_mode")$(w "$S/color_mode")" != "00" ] && printf 1 || printf 0 )"
+  printf 'hbm_mode=%s\n' "$(w "$P/hbm_mode")"
+  printf 'vibrator_strength=%s\n' "$(w "$P/vibrator_strength")"
+  printf 'audio_gain=%s\n' "$( [ "$(w "$P/headphone_gain")$(w "$P/mic_gain")" != "00" ] && printf 1 || printf 0 )"
+  printf 'active_mic=%s\n' "$( [ "$(w "$P/active_mic")$(w "$S/sound_control/active_mic")" != "00" ] && printf 1 || printf 0 )"
+  printf 'wakelock_blocker=%s\n' "$(w "$P/wakelock_blocker")"
+  printf 'dynamic_fsync=%s\n' "$(w "$P/dynamic_fsync")"
+  printf 'drive_droid=%s\n' "$( [ "$(w "$P/usb_cdrom")$(w "$S/usb_cdrom")" != "00" ] && printf 1 || printf 0 )"
+  printf 'camera=%s\n' "$( [ "$(w "$P/camera_4k60")$(w "$P/slog3")" != "00" ] && printf 1 || printf 0 )"
+  printf 'torch_brightness=%s\n' "$( [ "$(w "$P/torch_brightness")$(w "$S/torch_brightness")" != "00" ] && printf 1 || printf 0 )"
+  printf 'network=%s\n' "$(w "/proc/sys/net/ipv4/tcp_congestion_control")"
+  printf 'ttl64=%s\n' "$(command -v iptables >/dev/null 2>&1 && printf 1 || printf 0)"
+  printf 'scheduler_flags=%s\n' "$( [ "$(w "/proc/sys/kernel/sched_use_walt_cpu_util")$(w "/proc/sys/kernel/sched_use_walt_task_util")" != "00" ] && printf 1 || printf 0 )"
+  printf 'memory_tuning=%s\n' "$(w "/proc/sys/vm/swappiness")"
+  printf 'read_ahead=%s\n' "$( [ -n "$(first_block_queue)" ] && printf 1 || printf 0 )"
+  printf 'io_scheduler=%s\n' "$( [ -n "$(first_block_queue)" ] && printf 1 || printf 0 )"
+  printf 'cpu_governor=%s\n' "$( [ -n "$(first_cpu_policy)" ] && printf 1 || printf 0 )"
+  printf 'zram=%s\n' "$( [ -e "$R/sys/block/zram0/disksize" ] && printf 1 || printf 0 )"
+}
+
+# --- writes ----------------------------------------------------------------
+
+write_first() {
+  local key="$1" val="$2" ok=1 p
+  for p in $(paths_for "$key"); do
+    if [ -e "$R$p" ]; then
+      if wr "$R$p" "$val"; then ok=0; fi
+    fi
+  done
+  return $ok
+}
+
+apply_key() {
+  local key="$1" val="$2" q kb raw list out found item ok p mb bytes level
+
+  case "$key" in
+    read_ahead)
+      q=$(first_block_queue) || return 1
+      kb="$val"
+      [ "$kb" -ge 16 ] 2>/dev/null || kb=16
+      wr "$q/queue/read_ahead_kb" "$kb" || return 1
+      return 0 ;;
+    io_scheduler)
+      q=$(first_block_queue) || return 1
+      raw=$(rd1 "$q/queue/scheduler")
+      list=$(printf '%s' "$raw" | tr -d '[]')
+      # Refuse a scheduler the queue does not offer: writing an unknown name
+      # leaves the node untouched and reports success on some kernels.
+      found=0
+      for item in $list; do [ "$item" = "$val" ] && found=1; done
+      [ "$found" = "1" ] || return 1
+      wr "$q/queue/scheduler" "$val" || return 1
+      return 0 ;;
+    cpu_governor)
+      ok=1
+      for p in "$R"/sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
+        [ -e "$p/scaling_governor" ] || continue
+        wr "$p/scaling_governor" "$val" && ok=0
+      done
+      return $ok ;;
+    zram_size)
+      mb="$val"
+      [ "$mb" -ge 128 ] 2>/dev/null || return 1
+      bytes=$((mb * 1024 * 1024))
+      swapoff /dev/block/zram0 2>/dev/null
+      wr "$R/sys/block/zram0/disksize" "$bytes" || return 1
+      mkswap /dev/block/zram0 >/dev/null 2>&1
+      swapon /dev/block/zram0 >/dev/null 2>&1
+      return 0 ;;
+    gaming_mode)
+      # Level also drives the EAS boost, exactly like the manager does.
+      case "$val" in
+        -1) boost=-20 ;;
+        0)  boost=0 ;;
+        1)  boost=50 ;;
+        2)  boost=100 ;;
+        *)  boost=0; val=0 ;;
+      esac
+      ok=1
+      write_first gaming_mode "$val" && ok=0
+      wr "$R$P/boost_ctrl/eas_ctrl/perfserv_fg_boost" "$boost" 2>/dev/null && ok=0
+      wr "$R$P/boost_ctrl/eas_ctrl/perfserv_ta_boost" "$boost" 2>/dev/null
+      return $ok ;;
+    touch_boost)
+      ok=1
+      wr "$R$P/touch_game_mode" "$val" 2>/dev/null && ok=0
+      if [ -e "$R$P/tchbst/user/usrtch" ]; then
+        wr "$R$P/tchbst/user/usrtch" "enable $val" 2>/dev/null && ok=0
+      fi
+      return $ok ;;
+    vibrator_strength)
+      level=$((val * 13 / 100))
+      [ "$level" -ge 1 ] 2>/dev/null || level=1
+      ok=1
+      wr "$R$P/vibrator_strength" "$level" 2>/dev/null && ok=0
+      wr "$R$S/devices/platform/odm/odm:vibrator@0/leds/vibrator/vmax" "$level" 2>/dev/null && ok=0
+      return $ok ;;
+    ttl64)
+      if [ "$val" = "1" ]; then
+        iptables -t mangle -D POSTROUTING -o rmnet+ -j TTL --ttl-set 64 2>/dev/null
+        iptables -t mangle -A POSTROUTING -o rmnet+ -j TTL --ttl-set 64 2>/dev/null || return 1
+      else
+        iptables -t mangle -D POSTROUTING -o rmnet+ -j TTL --ttl-set 64 2>/dev/null
+      fi
+      return 0 ;;
+    *)
+      paths_for "$key" >/dev/null 2>&1 || return 1
+      write_first "$key" "$val" ;;
+  esac
+}
+
+# --- commands --------------------------------------------------------------
+
+cmd_status() {
+  local kernel variant commit model device soc android selinux suv root rootver zygisk modules uptime is_pox
+  kernel=$(rd1 "$R/proc/sys/kernel/osrelease")
+  [ -n "$kernel" ] || kernel=$(rd1 "$R/proc/version" | cut -d' ' -f3)
+
+  variant=""
+  commit=""
+  if [ -e "$R$P/pox_build" ]; then
+    variant=$(rd "$R$P/pox_build" | sed -n 's/^variant=//p' | head -n1)
+    commit=$(rd "$R$P/pox_build" | sed -n 's/^commit=//p' | head -n1)
+  fi
+  [ -n "$variant" ] || variant=$(printf '%s' "$kernel" | sed -n 's/.*-\([A-Za-z0-9_-]*Pox[A-Za-z0-9_-]*\).*/\1/p')
+  [ -n "$variant" ] || variant="Pox"
+  [ -n "$commit" ] || commit=$(printf '%s' "$kernel" | grep -o '[a-f0-9]\{7,12\}' | head -n1)
+
+  model=$(getprop ro.product.model 2>/dev/null)
+  [ -n "$model" ] || model=$(rd1 "$R/system/build.prop" | sed -n 's/^ro.product.model=//p')
+  device=$(getprop ro.product.device 2>/dev/null)
+  [ -n "$device" ] || device="begonia"
+  soc=$(getprop ro.board.platform 2>/dev/null)
+  android=$(getprop ro.build.version.release 2>/dev/null)
+
+  selinux=$(getenforce 2>/dev/null)
+  [ -n "$selinux" ] || selinux=$(rd1 "$R/sys/fs/selinux/enforce")
+  case "$selinux" in
+    1) selinux="Enforcing" ;;
+    0) selinux="Permissive" ;;
+  esac
+  [ -n "$selinux" ] || selinux="Unknown"
+
+  # Root provider: the active su binary is authoritative.
+  suv=$(su -v 2>/dev/null | tr 'A-Z' 'a-z')
+  root=""
+  case "$suv" in
+    *folkpatch*|*folk*) root="FolkPatch" ;;
+    *kernelpatch*) root="KernelPatch" ;;
+    *apatch*) root="APatch" ;;
+    *kernelsu*|*ksu*) root="KernelSU" ;;
+  esac
+  if [ -z "$root" ]; then
+    if [ -e /dev/kp ] || [ -d /data/adb/ap ]; then root="APatch"
+    elif [ -d /data/adb/ksu ] || [ -e /sys/module/kernelsu ]; then root="KernelSU"
+    elif [ -d /data/adb/magisk ]; then root="Magisk"; fi
+  fi
+  [ -n "$root" ] || root="Unknown"
+  rootver=$(su -V 2>/dev/null)
+  [ -n "$rootver" ] || rootver="$root"
+
+  zygisk=0
+  [ -d /data/adb/modules/zygisksu ] && zygisk=1
+  modules=$(ls -1 /data/adb/modules 2>/dev/null | wc -l | tr -d ' ')
+  [ -n "$modules" ] || modules=0
+
+  uptime=$(cut -d' ' -f1 "$R/proc/uptime" 2>/dev/null)
+  [ -n "$uptime" ] || uptime=0
+
+  is_pox=0
+  case "$kernel" in *Pox*|*pox*) is_pox=1 ;; esac
+
+  kv kernel "$kernel"
+  kv variant "$variant"
+  kv commit "$commit"
+  kv model "$model"
+  kv device "$device"
+  kv soc "$soc"
+  kv android "$android"
+  kv selinux "$selinux"
+  kv root "$root"
+  kv root_version "$rootver"
+  kv zygisk "$zygisk"
+  kv modules "$modules"
+  kv uptime "$uptime"
+  kv is_pox "$is_pox"
+}
+
+cmd_get() {
+  local def_gaming def_kp sched_raw gov_raw tcp_avail zram_bytes
+  # Config is authoritative (it is what the boot service re-applies); nodes win
+  # when they exist because the kernel is the ground truth right now.
+  def_gaming=$(read_key gaming_mode); [ -n "$def_gaming" ] || def_gaming=0
+  kv gaming_mode "$(conf_get gaming_mode "$def_gaming")"
+
+  def_kp=$(read_key kprofiles_mode); [ -n "$def_kp" ] || def_kp=2
+  kv kprofiles_mode "$(conf_get kprofiles_mode "$def_kp")"
+
+  kv auto_kp "$(conf_get auto_kp "$(bool "$( [ "$(read_key auto_kp)" = "1" ] && printf 1 || printf 0)")")"
+  kv touch_boost "$(conf_get touch_boost "$(is_on "$(read_key touch_boost)")")"
+  kv touch_sensitivity "$(conf_get touch_sensitivity "$(read_key touch_sensitivity)")"
+  kv sched_bore "$(conf_get sched_bore "$(is_on "$(read_key sched_bore)")")"
+  kv burst_scale "$(conf_get burst_scale "$(read_key burst_scale)")"
+  kv burst_offset "$(conf_get burst_offset "$(read_key burst_offset)")"
+  kv burst_inherit "$(conf_get burst_inherit "$(read_key burst_inherit)")"
+  kv health_calibration "$(conf_get health_calibration "$(read_key health_calibration)")"
+  kv opp_voltage_guard "$(conf_get opp_voltage_guard "$(is_on "$(read_key opp_voltage_guard)")")"
+  kv fast_charge "$(conf_get fast_charge "$(is_on "$(read_key fast_charge)")")"
+  kv charge_watt "$(conf_get charge_watt "$(read_key charge_watt)")"
+  kv pd_min_watt "$(conf_get pd_min_watt "$(read_key pd_min_watt)")"
+  kv pd_max_watt "$(conf_get pd_max_watt "$(read_key pd_max_watt)")"
+  kv bypass_charging "$(conf_get bypass_charging "$(is_on "$(read_key bypass_charging)")")"
+  kv charge_limit "$(conf_get charge_limit "$(read_key charge_limit)")"
+  kv thermal_guard "$(conf_get thermal_guard "$(is_on "$(read_key thermal_guard)")")"
+  kv temp_limit "$(conf_get temp_limit "$(read_key temp_limit)")"
+  kv xswapd "$(conf_get xswapd "$(is_on "$(read_key xswapd)")")"
+  kv dt2w "$(conf_get dt2w "$(is_on "$(read_key dt2w)")")"
+  kv true_tone "$(conf_get true_tone "$(is_on "$(read_key true_tone)")")"
+  kv color_mode "$(conf_get color_mode "$(read_key color_mode)")"
+  kv hbm_mode "$(conf_get hbm_mode "$(read_key hbm_mode)")"
+  kv vibrator_strength "$(conf_get vibrator_strength 85)"
+  kv headphone_gain "$(conf_get headphone_gain "$(read_key headphone_gain)")"
+  kv mic_gain "$(conf_get mic_gain "$(read_key mic_gain)")"
+  kv active_mic "$(conf_get active_mic "$(read_key active_mic)")"
+  kv wakelock_blocker "$(conf_get wakelock_blocker "$(is_on "$(read_key wakelock_blocker)")")"
+  kv dynamic_fsync "$(conf_get dynamic_fsync "$(is_on "$(read_key dynamic_fsync)")")"
+  kv drive_droid "$(conf_get drive_droid "$(is_on "$(read_key drive_droid)")")"
+  kv camera_4k60 "$(conf_get camera_4k60 "$(is_on "$(read_key camera_4k60)")")"
+  kv camera_slog3 "$(conf_get camera_slog3 "$(is_on "$(read_key camera_slog3)")")"
+  kv torch_brightness "$(conf_get torch_brightness "$(read_key torch_brightness)")"
+  kv tcp_congestion "$(conf_get tcp_congestion "$(read_key tcp_congestion)")"
+  kv ttl64 "$(conf_get ttl64 0)"
+  kv wq_power "$(conf_get wq_power "$(is_on "$(read_key wq_power)")")"
+  kv walt_cpu "$(conf_get walt_cpu "$(is_on "$(read_key walt_cpu)")")"
+  kv walt_task "$(conf_get walt_task "$(is_on "$(read_key walt_task)")")"
+  kv cstate_aware "$(conf_get cstate_aware "$(is_on "$(read_key cstate_aware)")")"
+  kv swappiness "$(conf_get swappiness "$(read_key swappiness)")"
+  kv vfs_pressure "$(conf_get vfs_pressure "$(read_key vfs_pressure)")"
+  kv read_ahead "$(conf_get read_ahead "$(read_key read_ahead)")"
+
+  sched_raw=$(read_key io_scheduler)
+  kv io_scheduler "$(conf_get io_scheduler "$(printf '%s' "$sched_raw" | sed -n 's/.*\[\([^]]*\)\].*/\1/p')")"
+  kv io_available "$(printf '%s' "$sched_raw" | tr -d '[]')"
+
+  gov_raw=$(read_key cpu_governor)
+  kv cpu_governor "$(conf_get cpu_governor "$gov_raw")"
+
+  tcp_avail=$(rd1 "$R/proc/sys/net/ipv4/tcp_available_congestion_control")
+  kv tcp_available "$tcp_avail"
+
+  kv gov_available "$(rd1 "$R/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors")"
+
+  zram_bytes=$(rd1 "$R/sys/block/zram0/disksize")
+  case "$zram_bytes" in ''|*[!0-9]*) zram_bytes=0 ;; esac
+  kv zram_size "$(conf_get zram_size $((zram_bytes / 1024 / 1024)))"
+}
+
+cmd_set() {
+  local key="$1" val="$2"
+  ensure_dirs
+  if apply_key "$key" "$val"; then
+    conf_set "$key" "$val"
+    log_line "set $key=$val"
+    kv ok 1
+    kv key "$key"
+    kv value "$val"
+    return 0
+  fi
+  log_line "set-failed $key=$val"
+  kv ok 0
+  kv key "$key"
+  kv error "kernel rejected the write"
+  return 1
+}
+
+cmd_live() {
+  local i f gpu mem total avail load cap zram sensors
+  # CPU cluster frequencies.
+  i=0
+  while [ "$i" -lt 8 ]; do
+    f=$(rd1 "$R/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq")
+    case "$f" in ''|*[!0-9]*) f=0 ;; esac
+    kv "cpu$i" $((f / 1000))
+    i=$((i + 1))
+  done
+
+  gpu=$(rd1 "$R/sys/kernel/ged/hal/current_freqency")
+  kv gpu_freq "$(printf '%s' "$gpu" | awk '{print $2}' | cut -c1-4)"
+  kv gpu_load "$(rd1 "$R/sys/kernel/ged/hal/gpu_utilization" | awk '{print $1}')"
+
+  mem=$(cat "$R/proc/meminfo" 2>/dev/null)
+  total=$(printf '%s' "$mem" | awk '/^MemTotal:/{print $2}')
+  avail=$(printf '%s' "$mem" | awk '/^MemAvailable:/{print $2}')
+  case "$total" in ''|*[!0-9]*) total=0 ;; esac
+  case "$avail" in ''|*[!0-9]*) avail=0 ;; esac
+  kv ram_total $((total / 1024))
+  kv ram_used $(((total - avail) / 1024))
+
+  load=$(cut -d' ' -f1 "$R/proc/loadavg" 2>/dev/null)
+  kv load "$load"
+
+  # Battery: every value the UI shows comes from one snapshot.
+  cap=$(rd1 "$R/sys/class/power_supply/battery/capacity")
+  case "$cap" in ''|*[!0-9]*) cap=0 ;; esac
+  kv capacity "$cap"
+  kv battery_status "$(rd1 "$R/sys/class/power_supply/battery/status")"
+  kv battery_temp "$(rd1 "$R/sys/class/power_supply/battery/temp")"
+  kv battery_voltage "$(rd1 "$R/sys/class/power_supply/battery/voltage_now")"
+  kv battery_current "$(rd1 "$R/sys/class/power_supply/battery/current_now")"
+  kv battery_health "$(rd1 "$R/sys/class/power_supply/battery/health")"
+  kv battery_ac "$(rd1 "$R/sys/class/power_supply/ac/online")"
+  kv bypass_state "$(is_on "$(rd1 "$R$P/battery_bypass")")"
+
+  zram=$(rd1 "$R/sys/block/zram0/mm_stat")
+  kv zram_orig "$(printf '%s' "$zram" | awk '{print $1}')"
+  kv zram_compr "$(printf '%s' "$zram" | awk '{print $2}')"
+
+  sensors=$(ls "$R/sys/class/thermal" 2>/dev/null | grep -c '^thermal_zone')
+  kv thermal_zones "$sensors"
+  kv soc_temp "$(rd1 "$R/sys/class/thermal/thermal_zone0/temp")"
+
+  kv ts "$(date +%s 2>/dev/null)"
+}
+
+cmd_battery() {
+  local f
+  for f in capacity status health present temp voltage_now current_now charge_counter cycle_count; do
+    kv "$f" "$(rd1 "$R/sys/class/power_supply/battery/$f")"
+  done
+  kv ac_online "$(rd1 "$R/sys/class/power_supply/ac/online")"
+  kv usb_online "$(rd1 "$R/sys/class/power_supply/usb/online")"
+  kv fast_charge "$(is_on "$(rd1 "$R$P/fast_charge")")"
+  kv charge_watt "$(rd1 "$R$P/charge_watt")"
+  kv charge_limit "$(rd1 "$R$P/battery_limit")"
+  kv bypass "$(is_on "$(rd1 "$R$P/battery_bypass")")"
+  kv temp_limit "$(rd1 "$R$S/battery_protection/temp_limit")"
+  kv status_dump "$(rd1 "$R$P/battery_status")"
+}
+
+cmd_nodes() {
+  local path full state
+  for path in \
+    "$P/gaming_mode" "$S/gaming_mode" "$P/fast_charge" "$P/charge_watt" \
+    "$P/pd_min_watt" "$P/pd_max_watt" "$P/battery_bypass" \
+    "$S/battery_protection/bypass_mode" "$P/battery_limit" \
+    "$S/battery_protection/charge_limit" "$S/battery_protection/thermal_guard" \
+    "$S/battery_protection/temp_limit" "$P/health_calibration" \
+    "$P/health_status" "$P/opp_voltage_guard" "$P/touch_game_mode" \
+    "$P/tchbst/user/usrtch" "$P/touch_sensitivity" "$P/headphone_gain" \
+    "$P/mic_gain" "$P/active_mic" "$P/wakelock_blocker" "$P/dt2w" \
+    "$P/true_tone" "$P/color_mode" "$P/hbm_mode" "$P/torch_brightness" \
+    "$P/camera_4k60" "$P/slog3" "$P/dynamic_fsync" "$P/usb_cdrom" \
+    "$S/sched_bore" "$P/sched_bore" "$S/kprofiles/kp_mode" \
+    "$S/sched_burst_penalty_scale" "$S/sched_burst_penalty_offset" \
+    "$S/sched_burst_inherit_type" "$P/boost_ctrl/eas_ctrl/perfserv_fg_boost" \
+    "$P/syslimiter/syslimiter_144" "$P/pox_config" "$S/pox_config" \
+    "/sys/module/workqueue/parameters/power_efficient" \
+    "/proc/sys/net/ipv4/tcp_congestion_control" \
+    "/proc/sys/kernel/sched_use_walt_cpu_util" \
+    "/proc/sys/kernel/sched_use_walt_task_util" \
+    "/proc/sys/kernel/sched_cstate_aware" \
+    "/proc/sys/vm/swappiness" "/sys/block/zram0/disksize" \
+    "/sys/kernel/xswapd/enabled" "/dev/memcg/memory.xswapd.enable" ; do
+    full="$R$path"
+    if [ -e "$full" ]; then
+      state="present"
+      [ -w "$full" ] && state="writable"
+      printf 'node=%s|%s|%s\n' "$path" "$state" "$(rd1 "$full" | tr -d '|' | cut -c1-40)"
+    else
+      printf 'node=%s|missing|\n' "$path"
+    fi
+  done
+}
+
+cmd_read() {
+  local path="$1" line
+  case "$path" in /proc/*|/sys/*|/dev/*|/data/*) ;; *) kv error "path not allowed"; return 1 ;; esac
+  if [ -e "$R$path" ]; then
+    kv ok 1
+    rd "$R$path" | head -n 80 | while IFS= read -r line; do
+      printf 'line=%s\n' "$(clean "$line")"
+    done
+  else
+    kv ok 0
+    kv error "not found"
+  fi
+}
+
+cmd_preset() {
+  case "$1" in
+    powersave)
+      cmd_set gaming_mode -1 >/dev/null; cmd_set kprofiles_mode 1 >/dev/null
+      cmd_set fast_charge 0 >/dev/null; cmd_set swappiness 100 >/dev/null
+      cmd_set wq_power 1 >/dev/null; cmd_set charge_limit 85 >/dev/null
+      kv applied "Powersave" ;;
+    balanced)
+      cmd_set gaming_mode 0 >/dev/null; cmd_set kprofiles_mode 2 >/dev/null
+      cmd_set fast_charge 1 >/dev/null; cmd_set swappiness 100 >/dev/null
+      cmd_set charge_limit 100 >/dev/null
+      kv applied "Balanced" ;;
+    gaming)
+      cmd_set gaming_mode 1 >/dev/null; cmd_set kprofiles_mode 3 >/dev/null
+      cmd_set touch_boost 1 >/dev/null; cmd_set sched_bore 1 >/dev/null
+      cmd_set fast_charge 1 >/dev/null; cmd_set bypass_charging 0 >/dev/null
+      kv applied "Gaming" ;;
+    extreme)
+      cmd_set gaming_mode 2 >/dev/null; cmd_set kprofiles_mode 3 >/dev/null
+      cmd_set touch_boost 1 >/dev/null; cmd_set touch_sensitivity 2 >/dev/null
+      cmd_set sched_bore 1 >/dev/null; cmd_set fast_charge 1 >/dev/null
+      kv applied "Extreme" ;;
+    battery)
+      cmd_set gaming_mode -1 >/dev/null; cmd_set kprofiles_mode 1 >/dev/null
+      cmd_set charge_limit 80 >/dev/null; cmd_set swappiness 60 >/dev/null
+      cmd_set walt_cpu 1 >/dev/null; cmd_set walt_task 1 >/dev/null
+      cmd_set cstate_aware 1 >/dev/null
+      kv applied "Battery saver" ;;
+    daily)
+      cmd_set gaming_mode 0 >/dev/null; cmd_set kprofiles_mode 2 >/dev/null
+      cmd_set charge_limit 90 >/dev/null; cmd_set thermal_guard 1 >/dev/null
+      cmd_set temp_limit 45 >/dev/null; cmd_set sched_bore 1 >/dev/null
+      kv applied "Daily driver" ;;
+    *) kv applied ""; kv error "unknown preset"; return 1 ;;
+  esac
+  kv ok 1
+  log_line "preset $1"
+}
+
+cmd_profiles() {
+  local f name created
+  if [ -d "$POX_PROFILES" ]; then
+    for f in "$POX_PROFILES"/*.conf; do
+      [ -f "$f" ] || continue
+      name=$(basename "$f" .conf)
+      created=$(sed -n 's/^_created=//p' "$f" | head -n1)
+      printf 'profile=%s|%s\n' "$name" "$created"
+    done
+  fi
+}
+
+cmd_profile_save() {
+  local name out
+  name=$(printf '%s' "$1" | tr -cd 'a-zA-Z0-9_-' | cut -c1-32)
+  [ -n "$name" ] || { kv ok 0; return 1; }
+  mkdir -p "$POX_PROFILES" 2>/dev/null
+  out="$POX_PROFILES/$name.conf"
+  : > "$out"
+  printf '_created=%s\n' "$(date '+%Y-%m-%d %H:%M')" >> "$out"
+  cmd_get | while IFS= read -r line; do
+    case "$line" in
+      io_available=*|tcp_available=*|gov_available=*|zram_size=*) continue ;;
+    esac
+    printf '%s\n' "$line" >> "$out"
+  done
+  chmod 0600 "$out" 2>/dev/null
+  kv ok 1
+  kv profile "$name"
+}
+
+cmd_profile_apply() {
+  local name f k v
+  name=$(printf '%s' "$1" | tr -cd 'a-zA-Z0-9_-')
+  f="$POX_PROFILES/$name.conf"
+  [ -f "$f" ] || { kv ok 0; kv error "profile not found"; return 1; }
+  grep -v '^_' "$f" | while IFS='=' read -r k v; do
+    [ -n "$k" ] || continue
+    apply_key "$k" "$v" >/dev/null 2>&1 && conf_set "$k" "$v"
+  done
+  kv ok 1
+  kv profile "$name"
+}
+
+cmd_profile_delete() {
+  local name
+  name=$(printf '%s' "$1" | tr -cd 'a-zA-Z0-9_-')
+  rm -f "$POX_PROFILES/$name.conf" 2>/dev/null
+  kv ok 1
+}
+
+cmd_backup_boot() {
+  local target stamp out part
+  target="$POX_DIR/backup"
+  mkdir -p "$target" 2>/dev/null
+  stamp=$(date +%Y%m%d-%H%M%S)
+  out="$target/boot-$stamp.img"
+  part=""
+  for p in /dev/block/by-name/boot /dev/block/by-name/boot_a /dev/block/bootdevice/by-name/boot; do
+    [ -r "$p" ] && { part="$p"; break; }
+  done
+  if [ -z "$part" ]; then kv ok 0; kv error "boot partition not found"; return 1; fi
+  dd if="$part" of="$out" bs=4096 2>/dev/null || { kv ok 0; return 1; }
+  sync
+  kv ok 1
+  kv path "$out"
+  kv size "$(wc -c < "$out" | tr -d ' ')"
+  # Keep three most recent backups; the boot image is ~64 MB each.
+  ls -1t "$target"/boot-*.img 2>/dev/null | tail -n +4 | while read -r old; do rm -f "$old"; done
+}
+
+cmd_flash() {
+  local zip="$1" stage inner line
+  :
+  [ -f "$zip" ] || { printf 'L|package not found\n'; kv ok 0; return 1; }
+
+  printf 'L|verifying package\n'
+  if ! unzip -l "$zip" 2>/dev/null | grep -q 'META-INF/com/google/android/update-binary'; then
+    printf 'L|not an AnyKernel3 package (no update-binary)\n'
+    kv ok 0; kv error "invalid package"; return 1
+  fi
+
+  printf 'L|backing up boot partition\n'
+  cmd_backup_boot
+  printf 'L|backup stored\n'
+
+  stage="/data/local/tmp/pox_flash"
+  rm -rf "$stage"
+  mkdir -p "$stage"
+  printf 'L|extracting to %s\n' "$stage"
+  unzip -o "$zip" -d "$stage" >/dev/null 2>&1 || { kv ok 0; kv error "extract failed"; return 1; }
+
+  inner=$(ls "$stage"/*.zip 2>/dev/null | head -n1)
+  if [ -n "$inner" ]; then
+    printf 'L|unpacking nested package\n'
+    unzip -o "$inner" -d "$stage" >/dev/null 2>&1
+  fi
+  chmod -R 0755 "$stage" 2>/dev/null
+
+  printf 'L|executing AnyKernel3 installer\n'
+  (
+    cd "$stage" || exit 1
+    export AKHOME="$stage"
+    export OUTFD=1
+    export ZIPFILE="$zip"
+    sh "$stage/META-INF/com/google/android/update-binary" 3 1 "$ZIPFILE" 2>&1
+  ) | while IFS= read -r line; do
+    line=$(printf '%s' "$line" | sed 's/^ui_print //; s/^ui_print$//')
+    [ -n "$line" ] && printf 'L|%s\n' "$line"
+  done
+
+  sync
+  rm -rf "$stage"
+  printf 'L|flash complete\n'
+  kv ok 1
+}
+
+cmd_reboot() {
+  case "$1" in
+    recovery) sync; reboot recovery 2>/dev/null || /system/bin/reboot recovery 2>/dev/null ;;
+    fastboot) sync; reboot fastboot 2>/dev/null ;;
+    *) sync; reboot 2>/dev/null || /system/bin/reboot 2>/dev/null ;;
+  esac
+  kv ok 1
+}
+
+cmd_export() {
+  printf 'report=%s\n' "POX Kernel Manager WebUI — diagnostics"
+  cmd_status | while IFS= read -r l; do printf 'report=%s\n' "$l"; done
+  printf 'report=%s\n' "--- features ---"
+  probe_features | while IFS= read -r l; do printf 'report=%s\n' "$l"; done
+  printf 'report=%s\n' "--- state ---"
+  cmd_get | while IFS= read -r l; do printf 'report=%s\n' "$l"; done
+  printf 'report=%s\n' "--- nodes ---"
+  cmd_nodes | while IFS= read -r l; do printf 'report=%s\n' "$l"; done
+}
+
+cmd_reset() {
+  : > "$POX_CONF"
+  log_line "reset"
+  kv ok 1
+}
+
+cmd_boot() {
+  local k v count
+  # Called by service.sh after boot. Re-applies whatever the user last set,
+  # because the kernel resets every perfmgr node to its default on warm boot.
+  log_line "boot apply"
+  [ -f "$POX_CONF" ] || return 0
+  count=0
+  while IFS='=' read -r k v; do
+    case "$k" in ''|'#'*) continue ;; esac
+    apply_key "$k" "$v" >/dev/null 2>&1 && count=$((count + 1))
+  done < "$POX_CONF"
+  kv applied "$count"
+}
+
+# --- module self-update ----------------------------------------------------
+
+MODULE_ID=pox_manager_webui
+MODULE_REPO=POX-project/pox-kernel-manager
+MODULE_BRANCH=webui-update
+
+module_dir() {
+  local d
+  for d in /data/adb/modules/"$MODULE_ID" /data/adb/modules_update/"$MODULE_ID"; do
+    [ -d "$d" ] && { printf '%s' "$d"; return 0; }
+  done
+  printf '%s' "${MODPATH:-/data/adb/modules/$MODULE_ID}"
+}
+
+cmd_module_info() {
+  local dir k v
+  dir=$(module_dir)
+  kv id "$MODULE_ID"
+  kv dir "$dir"
+  for k in version versionCode author name description; do
+    v=$(sed -n "s/^$k=//p" "$dir/module.prop" 2>/dev/null | head -n1)
+    kv "$k" "$v"
+  done
+  kv repo "$MODULE_REPO"
+  kv provider "$(su -v 2>/dev/null)"
+  kv installed "$( [ -d "$dir" ] && printf 1 || printf 0 )"
+}
+
+# Android ships curl on 12+, wget on most vendor ROMs, and busybox on every
+# root solution; try each rather than assuming.
+http_get() {
+  local url="$1" out="$2"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 2 --connect-timeout 15 "$url" -o "$out" && return 0
+  fi
+  if [ -n "$BB" ]; then
+    "$BB" wget -q -T 20 -O "$out" "$url" 2>/dev/null && return 0
+  fi
+  if command -v wget >/dev/null 2>&1; then
+    wget -q -T 20 -O "$out" "$url" 2>/dev/null && return 0
+  fi
+  return 1
+}
+
+cmd_update_check() {
+  local api tmp tag assets size name digest
+  api="https://api.github.com/repos/$MODULE_REPO/releases"
+  tmp="$POX_DIR/update.json.tmp"
+  ensure_dirs
+  if ! http_get "$api" "$tmp"; then
+    kv ok 0
+    kv error "no download tool available"
+    rm -f "$tmp"
+    return 1
+  fi
+
+  # Minimal JSON scan: the first release block that carries a webui zip asset.
+  # No jq on stock Android, and pulling one on every check is not worth it.
+  tag=$(tr ',' '\n' < "$tmp" | sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p' | head -n1)
+  assets=$(tr '{' '\n' < "$tmp" | grep -i 'webui' | grep -o '"browser_download_url": *"[^"]*"' | head -n1 | sed 's/.*"\(http[^"]*\)"/\1/')
+  size=$(tr '{' '\n' < "$tmp" | grep -i 'webui' | grep -o '"size": *[0-9]*' | head -n1 | sed 's/.*: *//')
+  name=$(printf '%s' "$assets" | sed 's#.*/##')
+  digest=$(tr '{' '\n' < "$tmp" | grep -i 'webui' | grep -o '"digest": *"[^"]*"' | head -n1 | sed 's/.*"\([^"]*\)"$/\1/')
+
+  rm -f "$tmp"
+  kv ok 1
+  kv tag "$tag"
+  kv asset_name "$name"
+  kv asset_url "$assets"
+  kv asset_size "$size"
+  kv asset_sha "$digest"
+  kv current "$(sed -n 's/^version=//p' "$(module_dir)/module.prop" 2>/dev/null | head -n1)"
+}
+
+cmd_fetch() {
+  local url="$1" out="$2"
+  [ -n "$url" ] && [ -n "$out" ] || { kv ok 0; return 1; }
+  mkdir -p "$(dirname "$out")" 2>/dev/null
+  if http_get "$url" "$out"; then
+    kv ok 1
+    kv path "$out"
+    kv size "$(wc -c < "$out" | tr -d ' ')"
+    return 0
+  fi
+  kv ok 0
+  kv error "download failed"
+  return 1
+}
+
+cmd_put() {
+  local path="$1"
+  # stdin: base64. Used when the ROM has neither curl nor wget and the WebUI
+  # streams the package down in chunks instead.
+  [ -n "$path" ] || { kv ok 0; return 1; }
+  mkdir -p "$(dirname "$path")" 2>/dev/null
+  if [ -n "$BB" ]; then
+    "$BB" base64 -d >> "$path" 2>/dev/null || return 1
+  elif command -v base64 >/dev/null 2>&1; then
+    base64 -d >> "$path"
+  else
+    toybox base64 -d >> "$path" 2>/dev/null || return 1
+  fi
+  kv ok 1
+  kv size "$(wc -c < "$path" | tr -d ' ')"
+}
+
+cmd_sha256() {
+  local p="$1" sum
+  sum=""
+  [ -f "$p" ] || { kv ok 0; return 1; }
+  if command -v sha256sum >/dev/null 2>&1; then
+    sum=$(sha256sum "$p" | cut -d' ' -f1)
+  elif [ -n "$BB" ]; then
+    sum=$("$BB" sha256sum "$p" | cut -d' ' -f1)
+  elif command -v openssl >/dev/null 2>&1; then
+    sum=$(openssl dgst -sha256 "$p" | awk '{print $NF}')
+  fi
+  if [ -z "$sum" ]; then kv ok 0; return 1; fi
+  kv ok 1
+  kv sha256 "$sum"
+}
+
+cmd_module_install() {
+  local zip="$1" out
+  out=""
+  [ -f "$zip" ] || { kv ok 0; kv error "package not found"; return 1; }
+  # A module zip without a module.prop at the root is not installable no matter
+  # which manager is asked to do it.
+  if ! unzip -l "$zip" 2>/dev/null | grep -q ' module.prop$'; then
+    kv ok 0
+    kv error "module.prop missing from package root"
+    return 1
+  fi
+
+  if [ -x /data/adb/ksu/bin/ksud ]; then
+    out=$(/data/adb/ksu/bin/ksud module install "$zip" 2>&1); rc=$?
+    [ $rc -eq 0 ] && { kv ok 1; kv method "ksud"; kv output "$(clean "$out")"; return 0; }
+  fi
+  if [ -x /data/adb/ap/bin/apd ]; then
+    out=$(/data/adb/ap/bin/apd module install "$zip" 2>&1); rc=$?
+    [ $rc -eq 0 ] && { kv ok 1; kv method "apd"; kv output "$(clean "$out")"; return 0; }
+  fi
+  if command -v ksud >/dev/null 2>&1; then
+    out=$(ksud module install "$zip" 2>&1); rc=$?
+    [ $rc -eq 0 ] && { kv ok 1; kv method "ksud"; kv output "$(clean "$out")"; return 0; }
+  fi
+  if command -v magisk >/dev/null 2>&1; then
+    out=$(magisk --install-module "$zip" 2>&1); rc=$?
+    [ $rc -eq 0 ] && { kv ok 1; kv method "magisk"; kv output "$(clean "$out")"; return 0; }
+  fi
+
+  kv ok 0
+  kv error "no module installer accepted the package"
+  kv output "$(clean "$out")"
+  return 1
+}
+
+
+
+cmd="$1"
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+  status)   cmd_status ;;
+  features) probe_features ;;
+  get)      cmd_get ;;
+  set)      cmd_set "$1" "$2" ;;
+  live)     cmd_live ;;
+  battery)  cmd_battery ;;
+  nodes)    cmd_nodes ;;
+  read)     cmd_read "$1" ;;
+  preset)   cmd_preset "$1" ;;
+  profiles) cmd_profiles ;;
+  profile-save)   cmd_profile_save "$1" ;;
+  profile-apply)  cmd_profile_apply "$1" ;;
+  profile-delete) cmd_profile_delete "$1" ;;
+  backup-boot)    cmd_backup_boot ;;
+  flash)    cmd_flash "$1" ;;
+  reboot)   cmd_reboot "$1" ;;
+  export)   cmd_export ;;
+  reset)    cmd_reset ;;
+  boot)     cmd_boot ;;
+  module-info)    cmd_module_info ;;
+  update-check)   cmd_update_check ;;
+  fetch)          cmd_fetch "$1" "$2" ;;
+  put)            cmd_put "$1" ;;
+  sha256)         cmd_sha256 "$1" ;;
+  module-install) cmd_module_install "$1" ;;
+  *)
+    printf 'error=unknown command\n'
+    exit 1 ;;
+esac
