@@ -2,7 +2,9 @@ package com.pox.kernelmanager.ui.motion
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -21,6 +23,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -178,6 +183,57 @@ fun AnimatedValue(
         label = "valueSwap",
         modifier = modifier
     ) { state -> content(state) }
+}
+
+/**
+ * Text that arrives one character at a time, top-down with the rest of the
+ * screen. The full string is laid out invisibly underneath so the block never
+ * reflows while the caret is still travelling.
+ */
+@Composable
+fun TypewriterText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = Color.Unspecified,
+    charMillis: Int = 12,
+    startDelayMillis: Int = 0,
+    showCaret: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    caret: String = "▌"
+) {
+    if (text.isEmpty()) return
+
+    val duration = (text.length * charMillis).coerceIn(110, 900)
+    val progress = remember(text) { Animatable(0f) }
+
+    LaunchedEffect(text) {
+        progress.snapTo(0f)
+        if (startDelayMillis > 0) delay(startDelayMillis.toLong())
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = duration, easing = LinearEasing)
+        )
+    }
+
+    val visible = (text.length * progress.value).toInt().coerceIn(0, text.length)
+    val typing = visible < text.length
+    val shown = text.take(visible) + if (showCaret && typing) caret else ""
+
+    Box(modifier) {
+        Text(
+            text = if (showCaret) text + caret else text,
+            style = style,
+            color = if (color == Color.Unspecified) Color.Unspecified else color.copy(alpha = 0f),
+            maxLines = maxLines
+        )
+        Text(
+            text = shown,
+            style = style,
+            color = color,
+            maxLines = maxLines
+        )
+    }
 }
 
 private fun String.compareNumeric(other: String): Int {

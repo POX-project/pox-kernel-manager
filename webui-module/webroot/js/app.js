@@ -190,7 +190,7 @@
 
   // Panel identity comes from the installed module.prop, never from the kernel
   // variant. Falls back to the package version this build was cut from.
-  var PANEL_VERSION = '2.3.0';
+  var PANEL_VERSION = '2.4.0';
   function modVersion() {
     var m = state.moduleInfo || {};
     return m.version || PANEL_VERSION;
@@ -746,6 +746,91 @@
       '</section>';
   }
 
+  /* --- type-in ------------------------------------------------------------- */
+
+  // Every page types itself in, top-down, once per screen change. Re-renders
+  // caused by a control (a switch, a slider commit) do not replay it, or the
+  // panel would flicker while the user is working.
+  var typeRun = 0;
+  var lastTypedScreen = null;
+
+  function reducedMotion() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function typePage(root) {
+    if (!root || reducedMotion()) return;
+    var run = ++typeRun;
+
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) {
+        if (!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        var p = n.parentElement;
+        if (!p) return NodeFilter.FILTER_REJECT;
+        var tag = p.tagName.toLowerCase();
+        if (tag === 'script' || tag === 'style' || tag === 'svg' || tag === 'textarea' || tag === 'option') {
+          return NodeFilter.FILTER_REJECT;
+        }
+        // Live telemetry is repainted by the polling loop, and the console is a
+        // log: typing over either just fights the code that owns them.
+        if (p.closest('.console, [data-live], .toast, .skip, .caret')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+
+    var queue = [];
+    var index = 0;
+    while (walker.nextNode()) {
+      var node = walker.currentNode;
+      queue.push({
+        node: node,
+        full: node.nodeValue,
+        start: Math.min(index * 22, 320),
+        chars: node.nodeValue.length
+      });
+      node.nodeValue = '';
+      index++;
+    }
+    if (!queue.length) return;
+
+    // Hold each parent's current height so the page does not jump upward while
+    // lines are still being typed into it.
+    queue.forEach(function (q) {
+      var p = q.node.parentElement;
+      if (p && !p.dataset.typedMinH) {
+        var h = p.getBoundingClientRect().height;
+        if (h > 0) {
+          p.dataset.typedMinH = '1';
+          p.style.minHeight = h + 'px';
+          setTimeout(function () {
+            if (p.dataset.typedMinH) {
+              p.style.minHeight = '';
+              delete p.dataset.typedMinH;
+            }
+          }, 1400);
+        }
+      }
+    });
+
+    var MS_PER_CHAR = 7;
+    var t0 = performance.now();
+
+    function step(now) {
+      if (run !== typeRun) return;
+      var done = true;
+      for (var i = 0; i < queue.length; i++) {
+        var q = queue[i];
+        var elapsed = now - t0 - q.start;
+        if (elapsed <= 0) { done = false; continue; }
+        var count = Math.min(q.chars, Math.floor(elapsed / MS_PER_CHAR));
+        if (count < q.chars) done = false;
+        q.node.nodeValue = q.full.slice(0, count);
+      }
+      if (!done) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
   /* --- render ------------------------------------------------------------- */
 
   function renderRail() {
@@ -787,6 +872,15 @@
 
     renderRail();
     paintLive();
+
+    // Type the page in once per screen change. `lastTypedScreen` is updated
+    // before the animation runs so a second render of the same screen (a
+    // toggle, a slider commit) leaves the already-typed text alone. Nothing
+    // types before the first backend read lands.
+    if (state.screen !== lastTypedScreen && state.status && Object.keys(state.status).length) {
+      lastTypedScreen = state.screen;
+      typePage(view);
+    }
 
     var pill = document.getElementById('versionPill');
     if (pill) pill.textContent = 'v' + modVersion();

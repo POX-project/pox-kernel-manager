@@ -59,12 +59,13 @@ fun PoxTopAppBar(
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1
                         )
-                        Text(
+                        com.pox.kernelmanager.ui.motion.TypewriterText(
                             text = title.uppercase(),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                             color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            charMillis = 9,
+                            showCaret = false,
+                            maxLines = 1
                         )
                     }
                 }

@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.pox.kernelmanager.ui.motion.TypewriterText
 
 /**
  * Mirrors the site's `.k` / `.section-head` pattern: a hairline rule, a short
@@ -47,18 +48,19 @@ fun SectionHeader(
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
-        Text(
+        TypewriterText(
             text = title,
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface
         )
         if (subtitle != null) {
-            Text(
+            TypewriterText(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-                lineHeight = MaterialTheme.typography.bodySmall.lineHeight
+                charMillis = 6,
+                startDelayMillis = 150,
+                modifier = Modifier.padding(top = 4.dp)
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
