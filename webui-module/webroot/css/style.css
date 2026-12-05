@@ -122,6 +122,30 @@
   --glow: rgba(76, 224, 165, 0.18);
 }
 
+/* Liquid Glass: Apple-inspired frosted layers over a living field. Surfaces are
+   translucent and blurred, with a specular top edge instead of a flat border. */
+[data-theme="glass"] {
+  --bg: #0a1220;
+  --bg-deep: #050a13;
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-2: rgba(255, 255, 255, 0.09);
+  --surface-3: rgba(255, 255, 255, 0.13);
+  --fg: #f2f5ff;
+  --fg-dim: #bdc7e2;
+  --muted: #8b97b8;
+  --line: rgba(255, 255, 255, 0.14);
+  --line-strong: rgba(255, 255, 255, 0.3);
+  --accent: #7ceecb;
+  --accent-ink: #05241b;
+  --hot: #ff8d80;
+  --hot-ink: #2b0503;
+  --ok: #7ceecb;
+  --warn: #ffd98a;
+  --err: #ff9a90;
+  --chip-bg: rgba(255, 255, 255, 0.08);
+  --glow: rgba(124, 238, 203, 0.24);
+}
+
 /* --- base ---------------------------------------------------------------- */
 
 * { box-sizing: border-box; }
@@ -886,6 +910,138 @@ input[type="range"]::-moz-range-thumb {
   .topbar { padding-left: 228px; }
   main { padding: 0 28px 60px; }
   .section { padding-top: 34px; }
+}
+
+/* --- liquid glass -------------------------------------------------------- */
+
+/* Apple's Liquid Glass is a material, not a palette: the content behind is
+   blurred and saturated, the surface itself is a thin translucent sheet with a
+   bright top edge, and depth comes from layering, never from a hard shadow. */
+
+[data-theme="glass"] body {
+  background:
+    radial-gradient(1100px 760px at 8% -12%, rgba(124, 238, 203, 0.22), transparent 58%),
+    radial-gradient(900px 680px at 108% 4%, rgba(108, 150, 255, 0.24), transparent 52%),
+    radial-gradient(760px 900px at 46% 118%, rgba(255, 141, 128, 0.16), transparent 58%),
+    linear-gradient(180deg, #0d1728 0%, #0a1220 44%, #070d18 100%);
+  background-attachment: fixed;
+  background-size: 160% 160%;
+  animation: glass-drift 26s ease-in-out infinite alternate;
+}
+
+@keyframes glass-drift {
+  from { background-position: 0% 0%; }
+  to   { background-position: 60% 40%; }
+}
+
+[data-theme="glass"] .topbar,
+[data-theme="glass"] .rail {
+  background: rgba(12, 20, 35, 0.42);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-theme="glass"] .card,
+[data-theme="glass"] .preset,
+[data-theme="glass"] .console,
+[data-theme="glass"] .banner,
+[data-theme="glass"] .empty {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.10) 0%,
+    rgba(255, 255, 255, 0.045) 46%,
+    rgba(255, 255, 255, 0.07) 100%
+  );
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+    0 10px 34px rgba(0, 0, 0, 0.22);
+}
+
+[data-theme="glass"] .card.click:hover,
+[data-theme="glass"] .preset:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.07) 52%,
+    rgba(255, 255, 255, 0.1) 100%
+  );
+}
+
+[data-theme="glass"] .preset[data-active="1"] {
+  border-color: var(--accent);
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--accent) 22%, rgba(255, 255, 255, 0.1)) 0%,
+    rgba(255, 255, 255, 0.07) 60%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent),
+    0 12px 38px rgba(0, 0, 0, 0.24);
+}
+
+[data-theme="glass"] .pill {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+[data-theme="glass"] .pill-accent {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+[data-theme="glass"] .pill-hot {
+  background: var(--hot);
+  color: var(--hot-ink);
+  border-color: transparent;
+}
+
+[data-theme="glass"] .icon-btn,
+[data-theme="glass"] .seg,
+[data-theme="glass"] .switch,
+[data-theme="glass"] .select {
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+[data-theme="glass"] .btn {
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+[data-theme="glass"] .btn.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+  box-shadow: 0 6px 22px var(--glow), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+[data-theme="glass"] .btn.hot {
+  background: var(--hot);
+  color: var(--hot-ink);
+  border-color: transparent;
+}
+
+[data-theme="glass"] .ring .track { stroke: rgba(255, 255, 255, 0.14); }
+[data-theme="glass"] .ring .fill { filter: drop-shadow(0 0 6px var(--glow)); }
+
+[data-theme="glass"] .toast {
+  background: rgba(18, 26, 42, 0.72);
+  color: var(--fg);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 12px 40px rgba(0, 0, 0, 0.34);
 }
 
 /* --- motion -------------------------------------------------------------- */

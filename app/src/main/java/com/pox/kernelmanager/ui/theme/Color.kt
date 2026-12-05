@@ -176,10 +176,53 @@ private val PoxMaterialDarkScheme = androidx.compose.material3.darkColorScheme(
     surfaceContainerHighest = Color(0xFF2B2C33)
 )
 
+// Liquid Glass: Apple-inspired material rather than a palette. Deep blue field,
+// light ink, and deliberately translucent surface containers so the gradient
+// backdrop reads through every card. Mint stays the accent.
+private val PoxGlassScheme = androidx.compose.material3.darkColorScheme(
+    primary = Color(0xFF7CEECB),
+    onPrimary = Color(0xFF05241B),
+    primaryContainer = Color(0x337CEECB),
+    onPrimaryContainer = Color(0xFFC9FBEC),
+    inversePrimary = Color(0xFF006A4C),
+    secondary = Color(0xFF9DB8FF),
+    onSecondary = Color(0xFF0A1633),
+    secondaryContainer = Color(0x339DB8FF),
+    onSecondaryContainer = Color(0xFFDCE5FF),
+    tertiary = Color(0xFFFFB3AB),
+    onTertiary = Color(0xFF2B0503),
+    tertiaryContainer = Color(0x33FFB3AB),
+    onTertiaryContainer = Color(0xFFFFDAD6),
+    background = Color(0xFF0A1220),
+    onBackground = Color(0xFFF2F5FF),
+    surface = Color(0xFF0A1220),
+    onSurface = Color(0xFFF2F5FF),
+    surfaceVariant = Color(0x1AFFFFFF),
+    onSurfaceVariant = Color(0xFFBDC7E2),
+    surfaceTint = Color(0xFF7CEECB),
+    inverseSurface = Color(0xFFF2F5FF),
+    inverseOnSurface = Color(0xFF16203A),
+    error = Color(0xFFFF9A90),
+    onError = Color(0xFF2B0503),
+    errorContainer = Color(0x33FF9A90),
+    onErrorContainer = Color(0xFFFFDAD6),
+    outline = Color(0xFF8B97B8),
+    outlineVariant = Color(0x38FFFFFF),
+    scrim = Color(0xFF000000),
+    surfaceBright = Color(0xFF1B2740),
+    surfaceDim = Color(0xFF070D18),
+    surfaceContainerLowest = Color(0xFF070D18),
+    surfaceContainerLow = Color(0x14FFFFFF),
+    surfaceContainer = Color(0x1AFFFFFF),
+    surfaceContainerHigh = Color(0x24FFFFFF),
+    surfaceContainerHighest = Color(0x2EFFFFFF)
+)
+
 internal fun poxSchemeFor(mode: ThemeMode, systemDark: Boolean) = when (mode) {
     ThemeMode.SYSTEM -> if (systemDark) PoxIndigoScheme else PoxLightScheme
     ThemeMode.DARK -> PoxIndigoScheme
     ThemeMode.LIGHT -> PoxLightScheme
     ThemeMode.MINT -> PoxMintScheme
     ThemeMode.MATERIAL_DARK -> PoxMaterialDarkScheme
+    ThemeMode.GLASS -> PoxGlassScheme
 }

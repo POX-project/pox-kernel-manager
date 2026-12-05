@@ -152,6 +152,7 @@ fun SettingsScreen(
                                             ThemeMode.LIGHT -> Icons.Default.LightMode
                                             ThemeMode.MINT -> Icons.Default.Palette
                                             ThemeMode.MATERIAL_DARK -> Icons.Default.Contrast
+                                            ThemeMode.GLASS -> Icons.Default.BlurOn
                                         },
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp)

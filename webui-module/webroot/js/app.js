@@ -62,7 +62,8 @@
     { id: 'indigo', label: 'Indigo', hint: 'Navy field, mint accent — the site default' },
     { id: 'light', label: 'Light', hint: 'Paper field, navy ink, coral accent' },
     { id: 'mint', label: 'Mint', hint: 'Mint field, navy ink' },
-    { id: 'material-dark', label: 'Material Dark', hint: 'Neutral M3 dark surfaces, mint accent' }
+    { id: 'material-dark', label: 'Material Dark', hint: 'Neutral M3 dark surfaces, mint accent' },
+    { id: 'glass', label: 'Liquid Glass', hint: 'Apple-inspired frosted layers over a living field' }
   ];
 
   var NAV = [
@@ -190,7 +191,7 @@
 
   // Panel identity comes from the installed module.prop, never from the kernel
   // variant. Falls back to the package version this build was cut from.
-  var PANEL_VERSION = '2.4.0';
+  var PANEL_VERSION = '2.5.0';
   function modVersion() {
     var m = state.moduleInfo || {};
     return m.version || PANEL_VERSION;

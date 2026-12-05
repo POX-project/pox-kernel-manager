@@ -83,7 +83,7 @@ warm boot, and writing battery nodes before `sys.boot_completed` is discarded.
 
 ## Themes
 
-Indigo (site default), Light, Mint and Material Dark. All four are token sets in
+Indigo (site default), Light, Mint, Material Dark and Liquid Glass. All five are token sets in
 `css/style.css`; the choice is stored in `localStorage`.
 
 ## Building

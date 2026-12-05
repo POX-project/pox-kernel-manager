@@ -11,6 +11,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -33,7 +37,13 @@ fun AppBackgroundContainer(
         color = MaterialTheme.colorScheme.background
     ) {
         if (bgMode == BackgroundMode.PURE_SURFACE) {
-            content()
+            if (ThemeManager.themeModeState == ThemeMode.GLASS) {
+                Box(modifier = Modifier.fillMaxSize().glassBackdrop()) {
+                    content()
+                }
+            } else {
+                content()
+            }
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
                 val blurModifier = if (blurRadius > 0.5f) {
@@ -81,6 +91,49 @@ fun AppBackgroundContainer(
             }
         }
     }
+}
+
+/**
+ * Liquid Glass field: a deep base with three soft colour pools, so translucent
+ * cards have something worth reading through. Drawn behind everything instead
+ * of a bitmap, which keeps it free at any resolution.
+ */
+private fun Modifier.glassBackdrop(): Modifier = drawBehind {
+    drawRect(Color(0xFF0A1220))
+
+    val radius = size.minDimension
+    val mintCenter = Offset(size.width * 0.08f, 0f)
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0x4D7CEECB), Color.Transparent),
+            center = mintCenter,
+            radius = radius
+        ),
+        radius = radius,
+        center = mintCenter
+    )
+
+    val blueCenter = Offset(size.width, size.height * 0.12f)
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0x409DB8FF), Color.Transparent),
+            center = blueCenter,
+            radius = radius
+        ),
+        radius = radius,
+        center = blueCenter
+    )
+
+    val coralCenter = Offset(size.width * 0.45f, size.height)
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0x33FFB3AB), Color.Transparent),
+            center = coralCenter,
+            radius = radius
+        ),
+        radius = radius,
+        center = coralCenter
+    )
 }
 
 /**
