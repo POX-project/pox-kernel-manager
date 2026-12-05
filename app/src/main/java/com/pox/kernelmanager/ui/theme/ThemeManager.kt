@@ -9,7 +9,8 @@ enum class ThemeMode(val displayName: String) {
     SYSTEM("System"),
     DARK("Indigo"),
     LIGHT("Light"),
-    MINT("Mint")
+    MINT("Mint"),
+    MATERIAL_DARK("Material Dark")
 }
 
 enum class BackgroundMode(val displayName: String) {
@@ -75,6 +76,7 @@ object ThemeManager {
         ThemeMode.DARK -> "Indigo"
         ThemeMode.LIGHT -> "Light"
         ThemeMode.MINT -> "Mint"
+        ThemeMode.MATERIAL_DARK -> "Material Dark"
     }
 
     private fun loadDynamicColor(): Boolean {
