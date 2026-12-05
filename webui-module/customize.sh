@@ -45,5 +45,24 @@ elif [ -d /data/adb/magisk ]; then
   ui_print "-  Root provider: Magisk (WebUI needs KernelSU/APatch/FolkPatch host)"
 fi
 
+# Root managers install a new build into a staging directory and apply it on the
+# next boot. This module is data-only — the WebUI host reads webroot/ from the
+# live directory and the bridge runs bin/poxd fresh per request — so mirroring
+# the staged files onto the live copy takes effect immediately. The staged copy
+# stays where the manager put it, so its own bookkeeping still converges on the
+# next boot; nothing here depends on that happening.
+LIVE="/data/adb/modules/pox_manager_webui"
+if [ -d "$LIVE" ] && [ "$(cd "$MODPATH" 2>/dev/null && pwd)" != "$LIVE" ]; then
+  if cp -af "$MODPATH"/. "$LIVE"/ 2>/dev/null || cp -rf "$MODPATH"/. "$LIVE"/ 2>/dev/null; then
+    chmod 0755 "$LIVE/bin/poxd" 2>/dev/null
+    chmod 0755 "$LIVE/service.sh" "$LIVE/post-fs-data.sh" "$LIVE/action.sh" "$LIVE/uninstall.sh" 2>/dev/null
+    chmod -R 0755 "$LIVE/webroot" 2>/dev/null
+    ui_print "-  Applied to the live module: no reboot needed"
+    ui_print "-  New boot hooks run on the next boot"
+  else
+    ui_print "!  Could not apply in place; the next boot finishes the update"
+  fi
+fi
+
 ui_print "-  Open the module's WebUI from your root manager"
 ui_print " "

@@ -190,7 +190,7 @@
 
   // Panel identity comes from the installed module.prop, never from the kernel
   // variant. Falls back to the package version this build was cut from.
-  var PANEL_VERSION = '2.2.1';
+  var PANEL_VERSION = '2.3.0';
   function modVersion() {
     var m = state.moduleInfo || {};
     return m.version || PANEL_VERSION;
@@ -650,7 +650,7 @@
               '<span class="mono-dim" style="align-self:center">' + fmtBytes(Number(info.asset_size) || 0) + '</span>' +
             '</div>'
           : '<div class="btn-row"><button class="btn primary" data-act="module-check">' + icon('refresh') + ' Check for updates</button></div>') +
-        '<p class="row-desc" style="margin-top:12px">Installing hands the package to your root manager (ksud, apd or magisk), so it goes through the same review path as a manual install. A reboot finishes the update.</p>' +
+        '<p class="row-desc" style="margin-top:12px">Updates apply in place: the backend and this panel are read from the module directory on every request, so the new build is live as soon as it lands. Only boot hooks wait for the next boot. The root manager\'s own update badge clears on the next reboot, since it works from a staged copy.</p>' +
       '</div>' +
       '</section>';
 
@@ -895,9 +895,17 @@
     }).then(function (r) {
       var map = r.map || {};
       if (map.ok === '1') {
-        log('installed via ' + (map.method || 'module manager'), 'ok');
-        log('reboot to finish the update', 'ok');
-        toast('Update installed — reboot to apply');
+        var live = map.reboot === '0';
+        log('installed via ' + (map.method === 'self' ? 'in-place update' : (map.method || 'module manager')) +
+          ' — v' + (map.version || '?'), 'ok');
+        if (live) {
+          log('applied live, no reboot needed', 'ok');
+          toast('Updated to v' + (map.version || '') + ' — reloading panel');
+          setTimeout(reloadPanel, 900);
+        } else {
+          log('reboot to finish the update', 'ok');
+          toast('Update installed — reboot to apply');
+        }
       } else {
         log('install failed: ' + (map.error || 'unknown'), 'err');
         toast('Install failed');
@@ -906,6 +914,16 @@
       log('update failed: ' + e.message, 'err');
       toast('Update failed');
     });
+  }
+
+  // The panel ships from the same directory the update just overwrote, so a
+  // reload is the whole apply step. The query string defeats the host's cache.
+  function reloadPanel() {
+    var url = location.pathname;
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      url += '?build=' + Date.now();
+    }
+    location.replace(url);
   }
 
   function fetchKernelReleases() {

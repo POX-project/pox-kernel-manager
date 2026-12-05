@@ -266,7 +266,7 @@
       case 'module-info':
         out = kv('id', 'pox_manager_webui') +
           kv('dir', '/data/adb/modules/pox_manager_webui') +
-          kv('version', '2.2.1') + kv('versionCode', '17') +
+          kv('version', '2.3.0') + kv('versionCode', '18') +
           kv('author', 'POX Project') +
           kv('name', 'POX Kernel Manager WebUI') +
           kv('repo', 'POX-project/pox-kernel-manager') +
@@ -274,7 +274,7 @@
         break;
       case 'update-check':
         out = kv('ok', '0') + kv('error', 'preview mode — no network check') +
-          kv('current', '2.2.1');
+          kv('current', '2.3.0');
         break;
       case 'sha256':
         out = kv('ok', '1') + kv('sha256', '0000000000000000000000000000000000000000000000000000000000000000');

@@ -17,14 +17,28 @@ both read the same kernel nodes, and the module keeps its own persisted state in
 
 ## Updating
 
-- **From the modules page** — `module.prop` carries an `updateJson` URL pointing
-  at `releases/latest/download/module.json`. The root manager shows an update
-  badge and installs it through its normal flow.
+Updates do not need a reboot. The WebUI host reads `webroot/` from the module
+directory on every page load, and the bridge runs `bin/poxd` fresh per request,
+so new files take effect as soon as they are on disk.
+
 - **From the panel** — Updater tab → *Check for updates* → *Download & install*.
   `poxd update-check` reads the release list, `poxd fetch` downloads the zip with
   curl/wget/busybox (or streams it down as base64 when the ROM has neither), and
-  `poxd module-install` hands the archive to `ksud`, `apd` or `magisk`. Reboot to
-  apply.
+  `poxd module-install` recognises its own package and applies it in place with
+  `self-update` instead of staging it for the next boot. The panel reloads into
+  the new build.
+- **From the modules page** — `module.prop` carries an `updateJson` URL pointing
+  at `releases/latest/download/module.json`, so the root manager shows an update
+  badge and installs through its normal flow. Its installer stages the build,
+  and `customize.sh` mirrors the staged files over the live copy during the
+  install, so the panel is already new when the installer finishes. The staged
+  copy remains with the manager and converges on the next boot.
+
+`self-update` validates the package id, refuses a downgrade, snapshots the
+previous build into `/data/adb/pox/backup/module-<timestamp>` (last three kept),
+and rolls back wholesale if the copy fails. Boot hooks (`post-fs-data.sh`,
+`service.sh`) are replaced too and run their new version on the next boot —
+nothing has to reboot to get them.
 
 ## Layout
 
