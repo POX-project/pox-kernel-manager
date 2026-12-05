@@ -188,6 +188,14 @@
     return '<span class="pill' + (kind ? ' pill-' + kind : '') + '">' + esc(text) + '</span>';
   }
 
+  // Panel identity comes from the installed module.prop, never from the kernel
+  // variant. Falls back to the package version this build was cut from.
+  var PANEL_VERSION = '2.2.1';
+  function modVersion() {
+    var m = state.moduleInfo || {};
+    return m.version || PANEL_VERSION;
+  }
+
   function statCard(label, value, sub, iconName, opts) {
     opts = opts || {};
     return '<article class="card' + (opts.click ? ' click' : '') + '"' + (opts.act ? ' data-act="' + opts.act + '"' : '') + '>' +
@@ -226,7 +234,7 @@
         '<div class="hero-top">' +
           '<div class="hero-word">POX</div>' +
           '<div style="text-align:right;display:grid;gap:6px;justify-items:end">' +
-            chip('v' + (s.variant || '2.1.0'), 'hot') +
+            chip('v' + modVersion(), 'hot') +
             chip(s.device || 'device', 'quiet') +
           '</div>' +
         '</div>' +
@@ -781,7 +789,7 @@
     paintLive();
 
     var pill = document.getElementById('versionPill');
-    if (pill) pill.textContent = 'v' + (state.status.variant && state.status.variant !== 'Pox' ? state.status.variant : '2.1.0');
+    if (pill) pill.textContent = 'v' + modVersion();
 
     var sub = document.getElementById('brandSub');
     if (sub) sub.textContent = (state.screen === 'dashboard' ? 'KERNEL CONTROL' : state.screen.toUpperCase());
