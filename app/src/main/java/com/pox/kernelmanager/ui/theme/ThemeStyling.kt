@@ -3,17 +3,20 @@ package com.pox.kernelmanager.ui.theme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
+import com.pox.kernelmanager.ui.motion.pressScale
 
 data class ThemeVisualTokens(
     val cardShape: Shape,
@@ -87,6 +90,7 @@ fun PoxCard(
     shape: Shape = RoundedCornerShape(20.dp),
     border: BorderStroke? = null,
     containerColor: Color? = null,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isWallpaper = ThemeManager.backgroundModeState != BackgroundMode.PURE_SURFACE
@@ -103,13 +107,15 @@ fun PoxCard(
     val effectiveColor = containerColor ?: defaultColor
 
     if (onClick != null) {
+        val source = interactionSource ?: remember { MutableInteractionSource() }
         Card(
             onClick = onClick,
             enabled = enabled,
             shape = shape,
             border = defaultBorder,
             colors = CardDefaults.cardColors(containerColor = effectiveColor),
-            modifier = modifier,
+            interactionSource = source,
+            modifier = modifier.pressScale(source, enabled = enabled),
             content = content
         )
     } else {

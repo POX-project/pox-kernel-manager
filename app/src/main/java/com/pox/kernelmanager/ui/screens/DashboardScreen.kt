@@ -34,6 +34,7 @@ import com.pox.kernelmanager.ui.components.PoxTopAppBar
 import com.pox.kernelmanager.ui.components.SectionHeader
 import com.pox.kernelmanager.ui.components.StatCard
 import com.pox.kernelmanager.ui.components.StatusBadge
+import com.pox.kernelmanager.ui.motion.poxEnter
 import com.pox.kernelmanager.ui.viewmodel.DashboardUiState
 import com.pox.kernelmanager.ui.viewmodel.DashboardViewModel
 
@@ -155,6 +156,7 @@ fun DashboardScreen(
                     icon = Icons.Default.Speed,
                     subtitle = "Core 6, 7 • Max $maxBigFreq MHz",
                     progress = (bigCoreFreq / maxBigFreq.toFloat()).coerceIn(0f, 1f),
+                    entryIndex = 1,
                     onClick = { activeDetail = DashboardDetailType.CPU_INFO },
                     modifier = Modifier.weight(1f)
                 )
@@ -164,6 +166,7 @@ fun DashboardScreen(
                     icon = Icons.Default.Memory,
                     subtitle = "Governor: ${uiState.stats.cpuGovernor}",
                     progress = (littleCoreFreq / maxLittleFreq.toFloat()).coerceIn(0f, 1f),
+                    entryIndex = 2,
                     onClick = { activeDetail = DashboardDetailType.CPU_INFO },
                     modifier = Modifier.weight(1f)
                 )
@@ -188,6 +191,7 @@ fun DashboardScreen(
                     icon = Icons.Default.Games,
                     subtitle = "Load: ${uiState.stats.gpuLoadPercent}%",
                     progress = uiState.stats.gpuLoadPercent / 100f,
+                    entryIndex = 3,
                     onClick = { activeDetail = DashboardDetailType.GPU_MEMORY_INFO },
                     modifier = Modifier.weight(1f)
                 )
@@ -199,6 +203,7 @@ fun DashboardScreen(
                     icon = Icons.Default.Storage,
                     subtitle = "ZRAM: ${uiState.stats.zramUsedMb}M (${String.format("%.2f", uiState.stats.zramCompRatio)}x)",
                     progress = ramUsed.toFloat() / ramTotal.toFloat(),
+                    entryIndex = 4,
                     onClick = { activeDetail = DashboardDetailType.GPU_MEMORY_INFO },
                     modifier = Modifier.weight(1f)
                 )
@@ -330,6 +335,7 @@ private fun HeroBlock(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .poxEnter(index = 0)
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 24.dp)
     ) {

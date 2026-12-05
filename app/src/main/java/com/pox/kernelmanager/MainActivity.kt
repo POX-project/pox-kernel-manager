@@ -5,7 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +37,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.pox.kernelmanager.ui.screens.DashboardScreen
@@ -79,6 +87,7 @@ fun MainContent() {
 
     var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
     var settingsSubScreen by rememberSaveable { mutableStateOf(SettingsSubScreen.MAIN) }
+    val haptic = LocalHapticFeedback.current
 
     val dashboardViewModel: DashboardViewModel = viewModel()
     val featuresViewModel: FeaturesViewModel = viewModel()
@@ -107,6 +116,9 @@ fun MainContent() {
                         NavigationBarItem(
                             selected = selectedIndex == index,
                             onClick = {
+                                if (selectedIndex != index) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
                                 selectedIndex = index
                                 if (index != 2) {
                                     settingsSubScreen = SettingsSubScreen.MAIN
@@ -139,18 +151,40 @@ fun MainContent() {
             }
         }
     ) { innerPadding ->
-        Crossfade(
+        AnimatedContent(
             targetState = selectedIndex,
-            label = "ScreenCrossfade",
+            label = "ScreenTransition",
+            transitionSpec = {
+                val forward = targetState > initialState
+                val px = if (forward) 1 else -1
+                (
+                    slideInHorizontally(tween(260)) { width -> px * width / 7 } +
+                        fadeIn(tween(220))
+                ).togetherWith(
+                    slideOutHorizontally(tween(200)) { width -> -px * width / 9 } +
+                        fadeOut(tween(140))
+                )
+            },
             modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())
         ) { index ->
             when (index) {
                 0 -> DashboardScreen(viewModel = dashboardViewModel)
                 1 -> TuningScreen(viewModel = featuresViewModel)
                 2 -> {
-                    Crossfade(
+                    AnimatedContent(
                         targetState = settingsSubScreen,
-                        label = "SettingsSubScreenCrossfade"
+                        label = "SettingsSubScreenTransition",
+                        transitionSpec = {
+                            val opening = targetState != SettingsSubScreen.MAIN
+                            val px = if (opening) 1 else -1
+                            (
+                                slideInHorizontally(tween(240)) { width -> px * width / 8 } +
+                                    fadeIn(tween(200))
+                            ).togetherWith(
+                                slideOutHorizontally(tween(190)) { width -> -px * width / 10 } +
+                                    fadeOut(tween(130))
+                            )
+                        }
                     ) { subScreen ->
                         when (subScreen) {
                             SettingsSubScreen.MAIN -> SettingsScreen(

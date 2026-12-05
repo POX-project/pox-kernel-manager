@@ -769,6 +769,14 @@
     }
 
     view.innerHTML = html;
+
+    // Restart the entrance animation so every screen assembles instead of
+    // snapping into place. Forcing a reflow between the two classes is what
+    // lets the keyframes run again on a re-render of the same screen.
+    view.classList.remove('view-enter');
+    void view.offsetWidth;
+    view.classList.add('view-enter');
+
     renderRail();
     paintLive();
 

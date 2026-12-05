@@ -1,7 +1,7 @@
 id=pox_manager_webui
 name=POX Kernel Manager WebUI
-version=2.1.0
-versionCode=15
+version=2.2.0
+versionCode=16
 author=POX Project
 description=Full POX kernel control panel as a WebUI: performance tuning, battery guard, presets, live telemetry, diagnostics and kernel updater. Works on KernelSU, APatch and FolkPatch.
 updateJson=https://github.com/POX-project/pox-kernel-manager/releases/latest/download/module.json
