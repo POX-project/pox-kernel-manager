@@ -167,7 +167,9 @@ object TuningRepository {
                 KernelNodes.BATTERY_LIMIT_PROC, KernelNodes.BATTERY_LIMIT_SYS,
                 KernelNodes.THERMAL_GUARD_SYS, KernelNodes.TEMP_LIMIT_SYS,
                 "/dev/memcg/memory.xswapd.enable", "/dev/memcg/memory.xswapd.quota",
-                KernelNodes.DT2W_PROC, KernelNodes.TRUE_TONE_SYS, KernelNodes.TRUE_TONE_PROC,
+                KernelNodes.DT2W_PROC, KernelNodes.DT2W_ANDROID_TOUCH,
+                KernelNodes.TRUE_TONE_SYS, KernelNodes.TRUE_TONE_PROC,
+                KernelNodes.COLOR_REFERENCE_SYS, KernelNodes.COLOR_REFERENCE_PROC,
                 KernelNodes.COLOR_MODE_SYS, KernelNodes.COLOR_MODE_PROC, KernelNodes.HBM_MODE_PROC,
                 KernelNodes.VIBRATOR_STRENGTH_PROC, KernelNodes.VIBRATOR_VMAX,
                 KernelNodes.HEADPHONE_GAIN_PROC, KernelNodes.MIC_GAIN_PROC,
@@ -176,6 +178,7 @@ object TuningRepository {
                 KernelNodes.DRIVEDROID_CDROM_PROC, KernelNodes.DRIVEDROID_CDROM_SYS, KernelNodes.DRIVEDROID_LUN0_SYS,
                 "/sys/block/zram0/disksize", KernelNodes.CAMERA_4K60_PROC, KernelNodes.CAMERA_4K60_SYS,
                 KernelNodes.CAMERA_SLOG3_PROC, KernelNodes.CAMERA_SLOG3_SYS,
+                KernelNodes.CAMERA_LOG_PROC, KernelNodes.CAMERA_LOG_SYS,
                 KernelNodes.TORCH_BRIGHTNESS_PROC, KernelNodes.TORCH_BRIGHTNESS_SYS,
                 KernelNodes.TCP_CONGESTION_CONTROL, KernelNodes.TCP_AVAILABLE_CONGESTION,
                 KernelNodes.WQ_POWER_EFFICIENT, KernelNodes.SCHED_WALT_CPU_UTIL, KernelNodes.SCHED_WALT_TASK_UTIL,
@@ -356,13 +359,19 @@ object TuningRepository {
         // Touch, display and haptics
         val dt2w = poxConfig["dt2w"]?.let { it != "0" }
             ?: if (isRoot && isSupported(TuningFeature.DT2W)) {
-                node(KernelNodes.DT2W_PROC) == "1"
+                node(KernelNodes.DT2W_PROC) == "1" ||
+                node(KernelNodes.DT2W_ANDROID_TOUCH) == "1"
             } else prefs.getBoolean("dt2w", false)
 
-        val trueTone = poxConfig["true_tone"]?.let { it != "0" }
+        val trueTone = (poxConfig["true_tone"] ?: poxConfig["color_reference"])?.let { it != "0" }
             ?: if (isRoot && isSupported(TuningFeature.TRUE_TONE)) {
+                val trueToneProc = node(KernelNodes.TRUE_TONE_PROC).orEmpty()
+                val colorRefProc = node(KernelNodes.COLOR_REFERENCE_PROC).orEmpty()
                 node(KernelNodes.TRUE_TONE_SYS) == "1" ||
-                KernelNodes.parseKeyedInt(node(KernelNodes.TRUE_TONE_PROC).orEmpty(), "true_tone") == 1
+                node(KernelNodes.COLOR_REFERENCE_SYS) == "1" ||
+                KernelNodes.parseKeyedInt(trueToneProc, "true_tone") == 1 ||
+                KernelNodes.parseKeyedInt(trueToneProc, "color_reference") == 1 ||
+                KernelNodes.parseKeyedInt(colorRefProc, "color_reference") == 1
             } else prefs.getBoolean("true_tone", false)
 
         val colorMode = poxConfig["color_mode"]?.toIntOrNull()
@@ -449,10 +458,12 @@ object TuningRepository {
                 node(KernelNodes.CAMERA_4K60_SYS) == "1"
             } else prefs.getBoolean("camera_4k60", false)
 
-        val slog3 = poxConfig["camera_slog3"]?.let { it != "0" }
+        val slog3 = (poxConfig["camera_slog3"] ?: poxConfig["camera_log"])?.let { it != "0" }
             ?: if (isRoot && isSupported(TuningFeature.CAMERA_SLOG3)) {
                 node(KernelNodes.CAMERA_SLOG3_PROC) == "1" ||
-                node(KernelNodes.CAMERA_SLOG3_SYS) == "1"
+                node(KernelNodes.CAMERA_SLOG3_SYS) == "1" ||
+                node(KernelNodes.CAMERA_LOG_PROC) == "1" ||
+                node(KernelNodes.CAMERA_LOG_SYS) == "1"
             } else prefs.getBoolean("camera_slog3", false)
 
         val torchBrightness = poxConfig["torch_brightness"]?.toIntOrNull()
@@ -788,11 +799,19 @@ object TuningRepository {
         prefs.edit().putBoolean("touch_boost", enable).apply()
         if (!ShellUtils.isRootAvailable()) return@withContext notApplied("Touch boost")
         if (!isSupported(TuningFeature.TOUCH_BOOST)) return@withContext unsupported(TuningFeature.TOUCH_BOOST)
-        applyKernelWrites(
+        val procResult = applyKernelWrites(
             successLabel = if (enable) "240Hz Touch Gaming Mode active" else "Standard touch mode",
             KernelNodes.TOUCH_GAME_MODE_PROC to if (enable) "1" else "0"
         )
-        applyTouchBoost(enable, GamingModeLevel.GAMING)
+        val usrtchResult = applyTouchBoost(enable, GamingModeLevel.GAMING)
+        if (procResult.isHardwareApplied || usrtchResult.isHardwareApplied) {
+            TuningApplyResult(
+                true,
+                if (procResult.isHardwareApplied) procResult.message else usrtchResult.message
+            )
+        } else {
+            usrtchResult
+        }
     }
 
     suspend fun setTouchSensitivity(level: Int): TuningApplyResult = withContext(Dispatchers.IO) {
@@ -1008,9 +1027,11 @@ object TuningRepository {
         prefs.edit().putBoolean("dt2w", enable).apply()
         if (!ShellUtils.isRootAvailable()) return@withContext notApplied("Double Tap to Wake")
         if (!isSupported(TuningFeature.DT2W)) return@withContext unsupported(TuningFeature.DT2W)
+        val v = if (enable) "1" else "0"
         applyKernelWrites(
             successLabel = if (enable) "Double Tap to Wake enabled" else "Double Tap to Wake disabled",
-            KernelNodes.DT2W_PROC to if (enable) "1" else "0"
+            KernelNodes.DT2W_PROC to v,
+            KernelNodes.DT2W_ANDROID_TOUCH to v
         )
     }
 
@@ -1018,10 +1039,13 @@ object TuningRepository {
         prefs.edit().putBoolean("true_tone", enable).apply()
         if (!ShellUtils.isRootAvailable()) return@withContext notApplied("True Tone")
         if (!isSupported(TuningFeature.TRUE_TONE)) return@withContext unsupported(TuningFeature.TRUE_TONE)
+        val v = if (enable) "1" else "0"
         applyKernelWrites(
             successLabel = if (enable) "True Tone D65 Calibrated reference active" else "True Tone reference disabled",
-            KernelNodes.TRUE_TONE_PROC to if (enable) "1" else "0",
-            KernelNodes.TRUE_TONE_SYS to if (enable) "1" else "0"
+            KernelNodes.TRUE_TONE_PROC to v,
+            KernelNodes.TRUE_TONE_SYS to v,
+            KernelNodes.COLOR_REFERENCE_PROC to v,
+            KernelNodes.COLOR_REFERENCE_SYS to v
         )
     }
 
@@ -1184,10 +1208,13 @@ object TuningRepository {
         prefs.edit().putBoolean("camera_slog3", enable).apply()
         if (!ShellUtils.isRootAvailable()) return@withContext notApplied("Sony S-Log3")
         if (!isSupported(TuningFeature.CAMERA_SLOG3)) return@withContext unsupported(TuningFeature.CAMERA_SLOG3)
+        val v = if (enable) "1" else "0"
         applyKernelWrites(
             successLabel = if (enable) "Sony S-Log3 Cinema Flat gamma active" else "Standard camera ISP curve restored",
-            KernelNodes.CAMERA_SLOG3_PROC to if (enable) "1" else "0",
-            KernelNodes.CAMERA_SLOG3_SYS to if (enable) "1" else "0"
+            KernelNodes.CAMERA_SLOG3_PROC to v,
+            KernelNodes.CAMERA_SLOG3_SYS to v,
+            KernelNodes.CAMERA_LOG_PROC to v,
+            KernelNodes.CAMERA_LOG_SYS to v
         )
     }
 

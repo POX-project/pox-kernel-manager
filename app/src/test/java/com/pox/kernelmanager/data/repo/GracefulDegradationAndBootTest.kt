@@ -7,6 +7,7 @@ import com.pox.kernelmanager.data.model.EasyModePresets
 import com.pox.kernelmanager.data.model.EasyModeProfile
 import com.pox.kernelmanager.data.model.EasyModeTier
 import com.pox.kernelmanager.data.root.KernelNodes
+import com.pox.kernelmanager.data.root.PoxConfigBridge
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -138,5 +139,42 @@ class GracefulDegradationAndBootTest {
             assertTrue("OPP ceiling must be <= 2050MHz", adapted.effectiveOppCeilingKhz <= 2050000)
             assertNotNull(adapted.adaptationNotes)
         }
+    }
+
+    @Test
+    fun linuxVersionParserExtractsKernelReleaseSafely() {
+        assertEquals(
+            "Linux 4.14.357",
+            HardwareRepository.parseLinuxVersion(
+                "Linux version 4.14.357-Pox (builder@host) #1 SMP PREEMPT",
+                "4.14.357-Pox"
+            )
+        )
+        assertEquals(
+            "Linux 4.14.358",
+            HardwareRepository.parseLinuxVersion("", "4.14.358-Pox")
+        )
+        assertEquals(
+            "Linux 4.14.357",
+            HardwareRepository.parseLinuxVersion("gcc version 12.2.0", "")
+        )
+    }
+
+    @Test
+    fun configBridgeAndKeyedParsersSupportLegacyAndDebrandedNodes() {
+        val parsed = PoxConfigBridge.parseConfig(
+            """
+            color_mode=1
+            color_reference=1
+            camera_log=1
+            dt2w=1
+            touch_game_mode=1
+            """.trimIndent()
+        )
+        assertEquals("1", parsed["color_reference"])
+        assertEquals("1", parsed["camera_log"])
+        assertEquals("1", parsed["dt2w"])
+        assertEquals(1, KernelNodes.parseKeyedInt("color_reference: 1\n", "color_reference"))
+        assertEquals(1, KernelNodes.parseKeyedInt("true_tone: 1\n", "true_tone"))
     }
 }

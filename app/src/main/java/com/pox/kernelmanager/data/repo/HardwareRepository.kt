@@ -68,7 +68,7 @@ object HardwareRepository {
         val deviceModel = if (model.isNotBlank()) model else "Redmi Note 8 Pro"
         val codename = (android.os.Build.DEVICE ?: "begonia").lowercase()
         val socName = "MediaTek MT6785 (Helio G90T)"
-        val linuxVersion = "Linux 4.14.357"
+        val linuxVersion = parseLinuxVersion(procVersion, utsRelease)
 
         DeviceInfo(
             deviceModel = deviceModel,
@@ -340,6 +340,14 @@ object HardwareRepository {
             estimatedCapacityMah = estimatedCapacity,
             chargeRateMaPerHr = abs(batCurrentMa)
         )
+    }
+
+    internal fun parseLinuxVersion(procVersion: String, utsRelease: String): String {
+        val version = Regex("Linux version (\\d+\\.\\d+\\.\\d+)").find(procVersion)?.groupValues?.get(1)
+            ?: Regex("^(\\d+\\.\\d+\\.\\d+)").find(procVersion.trim())?.groupValues?.get(1)
+            ?: Regex("^(\\d+\\.\\d+\\.\\d+)").find(utsRelease.trim())?.groupValues?.get(1)
+            ?: "4.14.357"
+        return "Linux $version"
     }
 
     private fun parseKb(line: String): Long {

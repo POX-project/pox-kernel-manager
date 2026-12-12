@@ -138,8 +138,11 @@ object KernelNodes {
 
     const val WAKELOCK_BLOCKER_PROC = "/proc/perfmgr/wakelock_blocker"
     const val DT2W_PROC = "/proc/perfmgr/dt2w"
+    const val DT2W_ANDROID_TOUCH = "/sys/android_touch/doubletap2wake"
     const val TRUE_TONE_PROC = "/proc/perfmgr/true_tone"
     const val TRUE_TONE_SYS = "/sys/kernel/true_tone"
+    const val COLOR_REFERENCE_PROC = "/proc/perfmgr/color_reference"
+    const val COLOR_REFERENCE_SYS = "/sys/kernel/color_reference"
     const val COLOR_MODE_PROC = "/proc/perfmgr/color_mode"
     const val COLOR_MODE_SYS = "/sys/kernel/color_mode"
     const val COLOR_CUSTOM_PROC = "/proc/perfmgr/color_custom"
@@ -154,6 +157,8 @@ object KernelNodes {
     const val CAMERA_4K60_SYS = "/sys/kernel/camera_4k60"
     const val CAMERA_SLOG3_PROC = "/proc/perfmgr/slog3"
     const val CAMERA_SLOG3_SYS = "/sys/kernel/slog3"
+    const val CAMERA_LOG_PROC = "/proc/perfmgr/camera_log"
+    const val CAMERA_LOG_SYS = "/sys/kernel/camera_log"
 
     const val WQ_POWER_EFFICIENT = "/sys/module/workqueue/parameters/power_efficient"
 
@@ -279,8 +284,11 @@ object KernelNodes {
         ACTIVE_MIC_SYS,
         WAKELOCK_BLOCKER_PROC,
         DT2W_PROC,
+        DT2W_ANDROID_TOUCH,
         TRUE_TONE_PROC,
         TRUE_TONE_SYS,
+        COLOR_REFERENCE_PROC,
+        COLOR_REFERENCE_SYS,
         COLOR_MODE_PROC,
         COLOR_MODE_SYS,
         COLOR_CUSTOM_PROC,
@@ -291,6 +299,7 @@ object KernelNodes {
         POX_CONFIG_SYS,
         CAMERA_4K60_PROC,
         CAMERA_SLOG3_PROC,
+        CAMERA_LOG_PROC,
         WQ_POWER_EFFICIENT,
         TCP_CONGESTION_CONTROL,
         SCHED_WALT_CPU_UTIL,
@@ -371,11 +380,13 @@ object KernelNodes {
             "/dev/memcg/memory.xswapd.enable", FAST_CHARGE_PROC,
             BATTERY_BYPASS_PROC, BATTERY_BYPASS_SYS,
             BATTERY_LIMIT_PROC, BATTERY_LIMIT_SYS,
-            THERMAL_GUARD_SYS, DT2W_PROC, TRUE_TONE_PROC, TRUE_TONE_SYS,
+            THERMAL_GUARD_SYS, DT2W_PROC, DT2W_ANDROID_TOUCH,
+            TRUE_TONE_PROC, TRUE_TONE_SYS, COLOR_REFERENCE_PROC, COLOR_REFERENCE_SYS,
             COLOR_MODE_PROC, COLOR_CUSTOM_PROC, COLOR_CUSTOM_SYS, HBM_MODE_PROC,
             HEADPHONE_GAIN_PROC, MIC_GAIN_PROC, ACTIVE_MIC_PROC, ACTIVE_MIC_SYS,
             VIBRATOR_STRENGTH_PROC, VIBRATOR_VMAX, WAKELOCK_BLOCKER_PROC,
             CAMERA_4K60_PROC, CAMERA_4K60_SYS, CAMERA_SLOG3_PROC, CAMERA_SLOG3_SYS,
+            CAMERA_LOG_PROC, CAMERA_LOG_SYS,
             TORCH_BRIGHTNESS_PROC, TORCH_BRIGHTNESS_SYS, WQ_POWER_EFFICIENT,
             TCP_CONGESTION_CONTROL, SCHED_WALT_CPU_UTIL, SCHED_WALT_TASK_UTIL,
             SCHED_CSTATE_AWARE, VM_SWAPPINESS, KPROFILES_MODE,
@@ -404,8 +415,9 @@ object KernelNodes {
         val bypassCharging = writable(BATTERY_BYPASS_PROC) || writable(BATTERY_BYPASS_SYS)
         val chargeLimit = writable(BATTERY_LIMIT_PROC) || writable(BATTERY_LIMIT_SYS)
         val thermalGuard = writable(THERMAL_GUARD_SYS)
-        val dt2w = writable(DT2W_PROC)
-        val trueTone = writable(TRUE_TONE_PROC) || writable(TRUE_TONE_SYS)
+        val dt2w = writable(DT2W_PROC) || writable(DT2W_ANDROID_TOUCH)
+        val trueTone = writable(TRUE_TONE_PROC) || writable(TRUE_TONE_SYS) ||
+            writable(COLOR_REFERENCE_PROC) || writable(COLOR_REFERENCE_SYS)
         val colorMode = writable(COLOR_MODE_PROC) || writable(COLOR_CUSTOM_PROC) || writable(COLOR_CUSTOM_SYS)
         val hbmMode = writable(HBM_MODE_PROC)
         val headphoneGain = writable(HEADPHONE_GAIN_PROC)
@@ -415,7 +427,8 @@ object KernelNodes {
         val wakelockBlocker = writable(WAKELOCK_BLOCKER_PROC)
 
         val camera4k60 = writable(CAMERA_4K60_PROC) || writable(CAMERA_4K60_SYS)
-        val cameraSlog3 = writable(CAMERA_SLOG3_PROC) || writable(CAMERA_SLOG3_SYS)
+        val cameraSlog3 = writable(CAMERA_SLOG3_PROC) || writable(CAMERA_SLOG3_SYS) ||
+            writable(CAMERA_LOG_PROC) || writable(CAMERA_LOG_SYS)
         val torch = writable(TORCH_BRIGHTNESS_PROC) || writable(TORCH_BRIGHTNESS_SYS)
         val wqPower = writable(WQ_POWER_EFFICIENT)
         val tcpCong = writable(TCP_CONGESTION_CONTROL)
