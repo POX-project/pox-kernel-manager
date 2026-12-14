@@ -38,7 +38,7 @@ object OverclockRepository {
     /** Where an unrooted kernel takes the same request from this app alone. */
     private const val config = "/proc/perfmgr/pox_config"
     /** Steps of the kernel's GPU ladder; 900 MHz is MediaTek's own G95 point. */
-    val GPU_CHOICES_KHZ = listOf(900_000, 950_000, 1_000_000, 1_050_000, 1_100_000)
+    val GPU_CHOICES_KHZ = listOf(820_000, 835_000, 850_000)
     private const val littleStock = 2_000_000
     private const val bigStock = 2_050_000
     private const val cpuPath = "/sys/devices/system/cpu"
