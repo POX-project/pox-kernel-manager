@@ -4,143 +4,113 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.*
 import com.pox.kernelmanager.PoxApplication
+import org.json.JSONArray
 
 enum class ThemeMode(val displayName: String) {
-    SYSTEM("System Default"),
+    SYSTEM("Auto"),
     DARK("Dark"),
     LIGHT("Light")
 }
 
-enum class BackgroundMode(val displayName: String) {
-    PURE_SURFACE("Pure Surface"),
-    BUILTIN_SUNSET("Sunset Built-in"),
-    CUSTOM_IMAGE("Custom Wallpaper")
-}
-
-// Retained for backward-compatibility with any lingering references
-enum class AppTheme(val displayName: String, val description: String) {
-    MATERIAL3_EXPRESSIVE(
-        displayName = "Material 3 Expressive",
-        description = "Pure Material 3 Design with tonal elevation, pill shapes and expressive palettes"
-    )
-}
-
+/**
+ * The selected theme and the user's own theme, persisted in preferences.
+ * Compose state, so every change redraws the app immediately.
+ */
 object ThemeManager {
     private const val PREFS_NAME = "pox_theme_prefs"
     private const val KEY_THEME_MODE = "theme_mode"
-    private const val KEY_DYNAMIC_COLOR = "dynamic_color"
-    private const val KEY_BG_MODE = "background_mode"
-    private const val KEY_SCRIM_ALPHA = "wallpaper_scrim_alpha"
-    private const val KEY_BLUR_RADIUS = "wallpaper_blur_radius"
-    private const val KEY_CUSTOM_URI = "custom_wallpaper_uri"
+    private const val KEY_ACTIVE = "active_theme"
+    private const val KEY_CUSTOM = "custom_theme"
+    private const val KEY_URI = "custom_wallpaper_uri"
+    private const val KEY_CUSTOMS = "custom_themes"
+    private const val CUSTOM_ID = "custom"
 
     private val prefs: SharedPreferences by lazy {
         PoxApplication.instance.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
-    var themeModeState by mutableStateOf(loadThemeMode())
+    var mode by mutableStateOf(
+        ThemeMode.entries.find { it.name == prefs.getString(KEY_THEME_MODE, null) } ?: ThemeMode.DARK
+    )
         private set
 
-    var dynamicColorState by mutableStateOf(loadDynamicColor())
+    /** Every theme the user has made. Editing or importing never replaces another. */
+    var customs by mutableStateOf(loadCustoms())
         private set
 
-    var backgroundModeState by mutableStateOf(loadBackgroundMode())
-        private set
-
-    var wallpaperScrimAlphaState by mutableFloatStateOf(loadScrimAlpha())
-        private set
-
-    var wallpaperBlurRadiusState by mutableFloatStateOf(loadBlurRadius())
-        private set
-
-    var customWallpaperUriState by mutableStateOf(loadCustomUri())
-        private set
-
-    // Retained for backward compatibility
-    val currentThemeState: AppTheme
-        get() = AppTheme.MATERIAL3_EXPRESSIVE
-
-    private fun loadThemeMode(): ThemeMode {
-        val name = prefs.getString(KEY_THEME_MODE, ThemeMode.DARK.name)
-        return try {
-            ThemeMode.valueOf(name ?: ThemeMode.DARK.name)
-        } catch (_: Exception) {
-            ThemeMode.DARK
+    private fun loadCustoms(): List<ThemeSpec> {
+        val list = prefs.getString(KEY_CUSTOMS, null)?.let { text ->
+            runCatching {
+                val array = JSONArray(text)
+                (0 until array.length()).mapNotNull { ThemeSpec.fromJson(array.getString(it)).getOrNull() }
+            }.getOrNull()
         }
+        // The single theme kept by earlier versions.
+        return list ?: listOfNotNull(prefs.getString(KEY_CUSTOM, null)?.let { ThemeSpec.fromJson(it).getOrNull() })
     }
 
-    private fun loadDynamicColor(): Boolean {
-        return prefs.getBoolean(KEY_DYNAMIC_COLOR, true)
+    private var activeId by mutableStateOf(prefs.getString(KEY_ACTIVE, null) ?: ThemePresets.Emerald.id)
+
+    val spec: ThemeSpec
+        get() = customs.find { it.id == activeId }
+            ?: ThemePresets.all.find { it.id == activeId }
+            ?: ThemePresets.Emerald
+
+    val isCustom: Boolean get() = customs.any { it.id == activeId }
+
+    var wallpaperUri by mutableStateOf(prefs.getString(KEY_URI, null))
+        private set
+
+    fun updateMode(value: ThemeMode) {
+        mode = value
+        prefs.edit().putString(KEY_THEME_MODE, value.name).apply()
     }
 
-    private fun loadBackgroundMode(): BackgroundMode {
-        val name = prefs.getString(KEY_BG_MODE, BackgroundMode.BUILTIN_SUNSET.name)
-        return try {
-            BackgroundMode.valueOf(name ?: BackgroundMode.BUILTIN_SUNSET.name)
-        } catch (_: Exception) {
-            BackgroundMode.BUILTIN_SUNSET
-        }
+    fun select(id: String) {
+        activeId = id
+        prefs.edit().putString(KEY_ACTIVE, id).apply()
     }
 
-    private fun loadScrimAlpha(): Float {
-        return prefs.getFloat(KEY_SCRIM_ALPHA, 0.65f)
+    /** Editing a preset starts a new theme of the user's own; presets never change. */
+    fun edit(change: (ThemeSpec) -> ThemeSpec) {
+        val current = spec
+        val base = if (isCustom) current else current.copy(id = newId(), name = newName("My ${current.name}"))
+        store(change(base).sanitized().copy(id = base.id))
     }
 
-    private fun loadBlurRadius(): Float {
-        return prefs.getFloat(KEY_BLUR_RADIUS, 10.0f)
+    fun importJson(text: String): Result<ThemeSpec> = ThemeSpec.fromJson(text).map {
+        it.copy(id = newId(), name = newName(it.name)).also(::store)
     }
 
-    private fun loadCustomUri(): String? {
-        return prefs.getString(KEY_CUSTOM_URI, null)
+    fun delete(id: String) {
+        if (customs.none { it.id == id }) return
+        persist(customs.filterNot { it.id == id })
+        if (activeId == id) select(ThemePresets.Emerald.id)
     }
 
-    fun setThemeMode(mode: ThemeMode) {
-        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
-        themeModeState = mode
+    private fun newId(): String =
+        generateSequence(1) { it + 1 }.map { "$CUSTOM_ID-$it" }.first { id -> customs.none { it.id == id } }
+
+    private fun newName(wanted: String): String =
+        generateSequence(1) { it + 1 }.map { if (it == 1) wanted else "$wanted $it" }
+            .first { name -> customs.none { it.name == name } }
+
+    private fun store(value: ThemeSpec) {
+        val replaced = customs.any { it.id == value.id }
+        persist(if (replaced) customs.map { if (it.id == value.id) value else it } else customs + value)
+        select(value.id)
     }
 
-    fun setDynamicColor(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, enabled).apply()
-        dynamicColorState = enabled
+    private fun persist(list: List<ThemeSpec>) {
+        customs = list
+        prefs.edit()
+            .putString(KEY_CUSTOMS, JSONArray(list.map { it.toJson() }).toString())
+            .remove(KEY_CUSTOM)
+            .apply()
     }
 
-    fun setBackgroundMode(mode: BackgroundMode) {
-        prefs.edit().putString(KEY_BG_MODE, mode.name).apply()
-        backgroundModeState = mode
-    }
-
-    fun previewWallpaperScrimAlpha(alpha: Float) {
-        wallpaperScrimAlphaState = alpha.coerceIn(0.10f, 0.95f)
-    }
-
-    fun setWallpaperScrimAlpha(alpha: Float) {
-        val clamped = alpha.coerceIn(0.10f, 0.95f)
-        prefs.edit().putFloat(KEY_SCRIM_ALPHA, clamped).apply()
-        wallpaperScrimAlphaState = clamped
-    }
-
-    fun previewWallpaperBlurRadius(radius: Float) {
-        wallpaperBlurRadiusState = radius.coerceIn(0f, 35f)
-    }
-
-    fun setWallpaperBlurRadius(radius: Float) {
-        val clamped = radius.coerceIn(0f, 35f)
-        prefs.edit().putFloat(KEY_BLUR_RADIUS, clamped).apply()
-        wallpaperBlurRadiusState = clamped
-    }
-
-    fun setCustomWallpaperUri(uri: String?) {
-        prefs.edit().putString(KEY_CUSTOM_URI, uri).apply()
-        customWallpaperUriState = uri
-    }
-
-    fun resetBackgroundToDefaults() {
-        setWallpaperScrimAlpha(0.65f)
-        setWallpaperBlurRadius(10.0f)
-    }
-
-    // Retained for backward-compat
-    fun setTheme(theme: AppTheme) {
-        // Material 3 is strictly preserved
+    fun updateWallpaper(uri: String?) {
+        wallpaperUri = uri
+        prefs.edit().putString(KEY_URI, uri).apply()
     }
 }

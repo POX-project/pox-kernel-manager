@@ -1,0 +1,15 @@
+{
+  "id": "custom",
+  "name": "Neon Nightmare",
+  "hue": 340.0,
+  "chroma": 0.2,
+  "tint": 0.02,
+  "surface": "OUTLINED",
+  "corner": 12.0,
+  "border": 2.0,
+  "font": "MONO",
+  "scale": "DEFAULT",
+  "backdrop": "GRADIENT",
+  "trueBlack": true,
+  "systemColors": false
+}
