@@ -16,7 +16,7 @@ enum class FontChoice(val label: String) { SANS("Sans"), SERIF("Serif"), MONO("M
 
 /** Where the colours come from: the accent settings, or a fixed brand palette. */
 @Serializable
-enum class PaletteKind(val label: String) { ACCENT("From accent"), POX("Pox website") }
+enum class PaletteKind(val label: String) { ACCENT("From accent"), POX("Pox website"), SUZUKU("PoxaSuzuku") }
 
 /** How switches and sliders are drawn. */
 @Serializable
@@ -41,7 +41,7 @@ enum class NavShape(val label: String) { PILL("Pill"), ROUND("Round"), SQUARE("S
 enum class NavLabels(val label: String) { ALWAYS("All"), SELECTED("Active"), NEVER("None") }
 
 @Serializable
-enum class NavIndicator(val label: String) { PILL("Pill"), CIRCLE("Circle"), LINE("Line"), DOT("Dot"), BLOCK("Block"), NONE("None"), TONAL("Tonal") }
+enum class NavIndicator(val label: String) { PILL("Pill"), CIRCLE("Circle"), LINE("Line"), DOT("Dot"), BLOCK("Block"), NONE("None"), TONAL("Tonal"), WIDE("Wide pill") }
 
 @Serializable
 enum class IconShape(val label: String) { CIRCLE("Circle"), SQUARE("Square"), SOFT("Soft") }
@@ -285,6 +285,15 @@ object ThemePresets {
             headingFont = FontChoice.KODE, headingWeight = 700f, headingSpacing = -0.5f, capsSections = true,
             navBorder = 1f, navLabels = NavLabels.ALWAYS, navAccent = false, barThickness = 8f,
             topBarHeight = 72f, titleSize = 26f, titleAccent = true, transition = Transition.SLIDE
+        ),
+        ThemeSpec(
+            id = "suzuku", name = "PoxaSuzuku", palette = PaletteKind.SUZUKU, hue = 290f, chroma = 0.12f,
+            corner = 22f, chipCorner = 14f, controls = ControlStyle.POX, font = FontChoice.MONO,
+            headingFont = FontChoice.MONO, headingWeight = 700f, pattern = Pattern.GRID,
+            patternSpacing = 24f, patternOpacity = 0.05f, elevation = 6f, cardSpacing = 2f,
+            navHeight = 68f, navSideMargin = 10f, navElevation = 14f, navLabels = NavLabels.ALWAYS,
+            navIndicator = NavIndicator.WIDE, navIconSize = 18f,
+            barThickness = 8f, topBarHeight = 72f, titleSize = 24f, transition = Transition.SLIDE
         ),
         ThemeSpec(id = "system", name = "Material You", systemColors = true, corner = 24f)
     )

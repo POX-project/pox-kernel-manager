@@ -1,5 +1,8 @@
 package com.pox.kernelmanager.ui.screens
 
+import com.pox.kernelmanager.ui.components.segmentColors
+import com.pox.kernelmanager.ui.components.segmentShape
+import com.pox.kernelmanager.ui.components.segmentTrack
 import com.pox.kernelmanager.ui.components.PoxSlider
 import com.pox.kernelmanager.ui.components.PoxSwitch
 import androidx.compose.foundation.clickable
@@ -104,12 +107,13 @@ fun AppearanceScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
 
             SectionHeader(title = "Mode")
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp).segmentTrack()) {
                 ThemeMode.entries.forEachIndexed { index, mode ->
                     SegmentedButton(
                         selected = ThemeManager.mode == mode,
                         onClick = { ThemeManager.updateMode(mode) },
-                        shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size)
+                        shape = segmentShape(index, ThemeMode.entries.size),
+                        colors = segmentColors()
                     ) { Text(mode.displayName) }
                 }
             }

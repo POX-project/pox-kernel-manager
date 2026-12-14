@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
+import com.pox.kernelmanager.ui.theme.liveColor
 import com.pox.kernelmanager.ui.theme.LocalThemeSpec
 import com.pox.kernelmanager.ui.theme.IconShape
 import androidx.compose.ui.unit.sp
@@ -112,7 +113,7 @@ fun StatCard(
                 ) {
                     Box(
                         Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.primary)
+                            .background(liveColor())
                     )
                 }
             }

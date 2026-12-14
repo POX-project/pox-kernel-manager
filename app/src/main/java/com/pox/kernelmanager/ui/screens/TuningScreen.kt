@@ -1,5 +1,8 @@
 package com.pox.kernelmanager.ui.screens
 
+import com.pox.kernelmanager.ui.components.segmentColors
+import com.pox.kernelmanager.ui.components.segmentShape
+import com.pox.kernelmanager.ui.components.segmentTrack
 import com.pox.kernelmanager.ui.components.HeaderAction
 import androidx.compose.material.icons.filled.Speed
 import com.pox.kernelmanager.ui.components.fadeTopEdge
@@ -91,7 +94,7 @@ fun TuningScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             } else SingleChoiceSegmentedButtonRow(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).segmentTrack()
             ) {
                 tabs.forEachIndexed { index, item ->
                     SegmentedButton(
@@ -105,7 +108,8 @@ fun TuningScreen(
                                 TuningRepository.setActiveTuningMode(if (byTier) "EASY" else "BRAINLESS")
                             }
                         },
-                        shape = SegmentedButtonDefaults.itemShape(index, tabs.size)
+                        shape = segmentShape(index, tabs.size),
+                        colors = segmentColors()
                     ,
                         icon = {}
                     ) { Text(item.title, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }

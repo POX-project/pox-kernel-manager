@@ -1,5 +1,8 @@
 package com.pox.kernelmanager.ui.screens
 
+import com.pox.kernelmanager.ui.components.segmentColors
+import com.pox.kernelmanager.ui.components.segmentShape
+import com.pox.kernelmanager.ui.components.segmentTrack
 import com.pox.kernelmanager.ui.components.ChannelBadge
 import com.pox.kernelmanager.ui.theme.LocalNavInset
 import com.pox.kernelmanager.ui.theme.LocalThemeSpec
@@ -336,12 +339,13 @@ private fun QuickProfileCard(viewModel: FeaturesViewModel) {
     PoxCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Profile", style = MaterialTheme.typography.titleMedium)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().segmentTrack()) {
                 choices.forEachIndexed { index, level ->
                     SegmentedButton(
                         selected = state.features.kprofilesMode == level,
                         onClick = { viewModel.setKprofilesMode(level) },
-                        shape = SegmentedButtonDefaults.itemShape(index, choices.size),
+                        shape = segmentShape(index, choices.size),
+                        colors = segmentColors(),
                         icon = {}
                     ) { Text(level.title, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
                 }

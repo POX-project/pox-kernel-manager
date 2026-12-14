@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -34,6 +35,12 @@ fun isDarkTheme(): Boolean = when (ThemeManager.mode) {
     ThemeMode.DARK -> true
     ThemeMode.LIGHT -> false
 }
+
+/** Meters and bars: the accent, or the live colour of a theme whose accent is neutral. */
+@Composable
+fun liveColor(): Color =
+    if (LocalThemeSpec.current.palette == PaletteKind.SUZUKU) MaterialTheme.colorScheme.tertiary
+    else MaterialTheme.colorScheme.primary
 
 @Composable
 fun PoxTheme(content: @Composable () -> Unit) {

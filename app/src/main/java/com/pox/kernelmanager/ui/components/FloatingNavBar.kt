@@ -149,6 +149,32 @@ fun FloatingNavBar(
                         active -> scheme.primary
                         else -> content
                     }
+                    if (marker == NavIndicator.WIDE) {
+                        // Icon and label side by side, both inside the pill.
+                        val source = remember { MutableInteractionSource() }
+                        val ink = if (active) scheme.onPrimary else content
+                        Row(
+                            (if (spec.navCompact) Modifier.width(92.dp) else Modifier.weight(1f))
+                                .springPress(source, 0.14f)
+                                .height(48.dp)
+                                .clip(CircleShape)
+                                .background(if (active) scheme.primary else Color.Transparent)
+                                .selectable(selected = active, interactionSource = source, indication = ripple(), role = Role.Tab) {
+                                    if (spec.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onSelect(index)
+                                }
+                                .then(if (labelled) Modifier else Modifier.semantics { contentDescription = item.title }),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(item.icon, contentDescription = null, tint = ink, modifier = Modifier.size(spec.navIconSize.dp))
+                            if (labelled) {
+                                Text(item.title, style = MaterialTheme.typography.labelSmall, color = ink,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        return@forEachIndexed
+                    }
                     val source = remember { MutableInteractionSource() }
                     val swell by animateFloatAsState(if (active) 1.12f else 1f, spring(0.35f, 350f), label = "Active tab")
                     Column(

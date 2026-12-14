@@ -37,6 +37,7 @@ object Palette {
 
     fun scheme(spec: ThemeSpec, dark: Boolean): ColorScheme {
         if (spec.palette == PaletteKind.POX) return pox(dark)
+        if (spec.palette == PaletteKind.SUZUKU) return suzuku(dark)
         val hue = spec.hue
         val accent = spec.chroma
         val muted = accent * spec.secondaryStrength
@@ -144,6 +145,54 @@ object Palette {
             surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFBFCFF),
             surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFEBEDF9),
             surfaceContainerHighest = Color(0xFFE4E6F5)
+        )
+    }
+
+    /**
+     * Indigo night with a near-white selected pill and mint for anything live.
+     * The light variant swaps the pill for deep indigo on lavender white.
+     */
+    private fun suzuku(dark: Boolean): ColorScheme {
+        val night = Color(0xFF0B0A1F)
+        val dusk = Color(0xFF141230)
+        val snow = Color(0xFFF2F0FF)
+        if (dark) {
+            val mint = Color(0xFF19E3A6)
+            val onMint = Color(0xFF04231A)
+            val rose = Color(0xFFFF7A90)
+            return darkColorScheme(
+                primary = snow, onPrimary = night, primaryContainer = Color(0xFF2E2960), onPrimaryContainer = snow,
+                inversePrimary = Color(0xFF3B3472),
+                secondary = mint, onSecondary = onMint, secondaryContainer = Color(0xFF282350), onSecondaryContainer = snow,
+                tertiary = mint, onTertiary = onMint, tertiaryContainer = Color(0xFF0F4D3B), onTertiaryContainer = Color(0xFFC6FFE9),
+                error = rose, onError = night, errorContainer = Color(0xFF5A1426), onErrorContainer = Color(0xFFFFD9DF),
+                background = night, onBackground = snow, surface = night, onSurface = snow,
+                surfaceVariant = Color(0xFF2A2650), onSurfaceVariant = Color(0xFFB3AFD6), surfaceTint = Color(0xFF8D89B3),
+                inverseSurface = snow, inverseOnSurface = dusk,
+                outline = Color(0xFF8D89B3), outlineVariant = Color(0xFF2C2850),
+                surfaceBright = Color(0xFF2A2658), surfaceDim = night,
+                surfaceContainerLowest = Color(0xFF080718), surfaceContainerLow = dusk,
+                surfaceContainer = Color(0xFF181536), surfaceContainerHigh = Color(0xFF1F1B42),
+                surfaceContainerHighest = Color(0xFF27234F)
+            )
+        }
+        val indigo = Color(0xFF1B1740)
+        val deepMint = Color(0xFF00684A)
+        val deepRose = Color(0xFFB3123A)
+        return lightColorScheme(
+            primary = indigo, onPrimary = Color.White, primaryContainer = Color(0xFFE2DEFF), onPrimaryContainer = dusk,
+            inversePrimary = Color(0xFFC9C3FF),
+            secondary = deepMint, onSecondary = Color.White, secondaryContainer = Color(0xFFE4E1FA), onSecondaryContainer = dusk,
+            tertiary = deepMint, onTertiary = Color.White, tertiaryContainer = Color(0xFFBDF5DF), onTertiaryContainer = Color(0xFF002115),
+            error = deepRose, onError = Color.White, errorContainer = Color(0xFFFFD9DF), onErrorContainer = Color(0xFF40000F),
+            background = snow, onBackground = dusk, surface = snow, onSurface = dusk,
+            surfaceVariant = Color(0xFFE5E2F7), onSurfaceVariant = Color(0xFF4A4670), surfaceTint = Color(0xFF6E6A95),
+            inverseSurface = dusk, inverseOnSurface = snow,
+            outline = Color(0xFF6E6A95), outlineVariant = Color(0xFFCFCBE8),
+            surfaceBright = Color.White, surfaceDim = Color(0xFFDCD9F0),
+            surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFCFBFF),
+            surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFECEAFA),
+            surfaceContainerHighest = Color(0xFFE6E3F8)
         )
     }
 

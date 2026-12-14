@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.pox.kernelmanager.ui.theme.liveColor
 import com.pox.kernelmanager.data.model.HardwareStats
 import com.pox.kernelmanager.ui.theme.PoxCard
 
@@ -177,7 +178,7 @@ fun ChargingDetailCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp),
-                color = if (stats.isBypassActive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                color = if (stats.isBypassActive) MaterialTheme.colorScheme.tertiary else liveColor(),
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             )
 
