@@ -12,7 +12,7 @@ The official native companion Android application for the **Pox Kernel** (`POX-p
 
 - **Resource Monitor** shows CPU utilization and cluster frequencies, GPU load and frequency, RAM use, ZRAM, and memory pressure where the running kernel exposes those readings. Dashboard polling stops when the Dashboard leaves the foreground.
 - **Tuning profiles** apply scheduler, touch, display, and wake settings. The Manager reads back the selected performance mode and reports optional controls it could not apply. Boot restore and calibration are opt-in.
-- **Overclock** sets CPU and GPU ceilings on kernels built with the `overclock` overlay, with or without root. Open **Tune** and use the overclock button in the header. It is experimental, asks for confirmation, and resets on reboot.
+- **Overclock** raises the GPU ceiling to up to 850 MHz on kernels built with the `overclock` overlay, with or without root. Open **Tune** and use the overclock button in the header. It is experimental, asks for confirmation, and resets on reboot.
 - **Appearance** ships Material 3 Expressive and Liquid Glass in the APK. Select a theme under **Settings → Appearance**, with independent controls for motion, light or dark mode, and the backdrop.
 - **Diagnostics and updates** provide kernel logs, device reports, and downloads from the Pox Kernel release repository.
 

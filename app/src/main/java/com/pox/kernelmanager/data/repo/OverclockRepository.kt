@@ -37,8 +37,8 @@ object OverclockRepository {
     private const val node = "/sys/kernel/pox_overclock"
     /** Where an unrooted kernel takes the same request from this app alone. */
     private const val config = "/proc/perfmgr/pox_config"
-    /** Steps of the kernel's GPU ladder that the chip really runs; it drops writes above 852 MHz. */
-    val GPU_CHOICES_KHZ = listOf(820_000, 830_000, 840_000)
+    /** MediaTek's factory GPU points above 806 MHz. The chip drops writes above 852 MHz. */
+    val GPU_CHOICES_KHZ = listOf(821_000, 835_000, 850_000)
     private const val littleStock = 2_000_000
     private const val bigStock = 2_050_000
     private const val cpuPath = "/sys/devices/system/cpu"

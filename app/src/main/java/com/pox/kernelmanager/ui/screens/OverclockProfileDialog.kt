@@ -74,8 +74,8 @@ fun OverclockProfileDialog(onClose: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "These clocks and voltages are beyond what the chip was made for. They can " +
-                        "crash the phone, run it very hot and wear it out. A reboot always returns to stock.",
+                    "These clocks are above what this phone is sold with. They can crash the " +
+                        "phone, run it hot and wear it out. A reboot always returns to stock.",
                     color = MaterialTheme.colorScheme.error
                 )
                 if (!loaded) {
@@ -97,11 +97,14 @@ fun OverclockProfileDialog(onClose: () -> Unit) {
                             label = { Text("Maximum") }
                         )
                     }
-                    ClockChoices("Efficiency cores", current.little.choicesKhz, selected.littleKhz, !applying) {
-                        draft = selected.copy(littleKhz = it)
-                    }
-                    ClockChoices("Performance cores", current.big.choicesKhz, selected.bigKhz, !applying) {
-                        draft = selected.copy(bigKhz = it)
+                    val cpu = current.little.choicesKhz.size > 1 || current.big.choicesKhz.size > 1
+                    if (cpu) {
+                        ClockChoices("Efficiency cores", current.little.choicesKhz, selected.littleKhz, !applying) {
+                            draft = selected.copy(littleKhz = it)
+                        }
+                        ClockChoices("Performance cores", current.big.choicesKhz, selected.bigKhz, !applying) {
+                            draft = selected.copy(bigKhz = it)
+                        }
                     }
                     if (current.hasGpu) {
                         ClockChoices("GPU", current.gpuChoicesKhz, selected.gpuKhz, !applying) {
@@ -113,11 +116,18 @@ fun OverclockProfileDialog(onClose: () -> Unit) {
                             "The chip's own heat throttling and battery protection still apply.",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Text(
-                        "Current limit: ${clockLabel(current.little.effectiveKhz)} efficiency, " +
-                            "${clockLabel(current.big.effectiveKhz)} performance cores",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    if (cpu) {
+                        Text(
+                            "Current limit: ${clockLabel(current.little.effectiveKhz)} efficiency, " +
+                                "${clockLabel(current.big.effectiveKhz)} performance cores",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        Text(
+                            "The CPU stays at its stock clocks: this chip's firmware does not run them faster.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
                 message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
@@ -169,8 +179,12 @@ private fun ClockChoices(
 }
 
 private fun profileText(limits: OverclockLimits): String {
-    val gpu = if (limits.gpuKhz > 0) ", GPU ${clockLabel(limits.gpuKhz)}" else ""
-    return "Efficiency cores ${clockLabel(limits.littleKhz)}, performance cores ${clockLabel(limits.bigKhz)}$gpu."
+    val parts = listOfNotNull(
+        limits.littleKhz.takeIf { it > 0 }?.let { "efficiency cores ${clockLabel(it)}" },
+        limits.bigKhz.takeIf { it > 0 }?.let { "performance cores ${clockLabel(it)}" },
+        limits.gpuKhz.takeIf { it > 0 }?.let { "GPU ${clockLabel(it)}" }
+    )
+    return parts.joinToString(", ").replaceFirstChar(Char::uppercase) + "."
 }
 
 private fun clockLabel(khz: Int?): String = when (khz) {
