@@ -1,5 +1,6 @@
 package com.pox.kernelmanager.ui.screens
 
+import com.pox.kernelmanager.data.repo.ThermalRepository
 import com.pox.kernelmanager.ui.components.HeaderAction
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Palette
@@ -41,6 +42,43 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
+/** Shown only on a kernel that can turn thermal throttling off. */
+@Composable
+private fun ThermalSwitch() {
+    val scope = rememberCoroutineScope()
+    var off by remember { mutableStateOf<Boolean?>(null) }
+    var confirming by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { off = ThermalRepository.read() }
+    val state = off ?: return
+
+    fun set(value: Boolean) {
+        scope.launch {
+            ThermalRepository.write(value)
+            off = ThermalRepository.read()
+        }
+    }
+    FeatureSwitchCard(
+        title = "Thermal throttling off",
+        description = "Full CPU and GPU speed however warm the phone gets. Turns back on after a restart.",
+        isChecked = state,
+        onCheckedChange = { if (it) confirming = true else set(false) }
+    )
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("Turn throttling off?") },
+            text = {
+                Text(
+                    "The phone will run much hotter and can age its battery and chip faster. " +
+                        "The emergency shutdown and charging limits stay on."
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirming = false; set(true) }) { Text("Turn off throttling") } },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } }
+        )
+    }
+}
+
 @Composable
 fun SettingsScreen(
     onNavigateToAppearance: () -> Unit,
@@ -86,6 +124,7 @@ fun SettingsScreen(
                 subtitle = "Settings per app, camera and microphone blocks",
                 onClick = onNavigateToAppRules
             )
+            ThermalSwitch()
             var restoreOnBoot by remember { mutableStateOf(TuningRepository.shouldRestoreProfileOnBoot()) }
             FeatureSwitchCard(
                 title = "Reapply saved profile on boot",
