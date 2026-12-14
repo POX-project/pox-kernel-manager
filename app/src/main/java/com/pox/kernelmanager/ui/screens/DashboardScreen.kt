@@ -1,5 +1,7 @@
 package com.pox.kernelmanager.ui.screens
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.pox.kernelmanager.ui.components.springPress
 import com.pox.kernelmanager.ui.components.segmentColors
 import com.pox.kernelmanager.ui.components.segmentShape
 import com.pox.kernelmanager.ui.components.segmentTrack
@@ -341,7 +343,9 @@ private fun QuickProfileCard(viewModel: FeaturesViewModel) {
             Text("Profile", style = MaterialTheme.typography.titleMedium)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().segmentTrack()) {
                 choices.forEachIndexed { index, level ->
+                    val press = remember { MutableInteractionSource() }
                     SegmentedButton(
+                        modifier = Modifier.springPress(press), interactionSource = press,
                         selected = state.features.kprofilesMode == level,
                         onClick = { viewModel.setKprofilesMode(level) },
                         shape = segmentShape(index, choices.size),

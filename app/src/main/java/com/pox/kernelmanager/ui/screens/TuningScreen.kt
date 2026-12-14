@@ -1,5 +1,7 @@
 package com.pox.kernelmanager.ui.screens
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.pox.kernelmanager.ui.components.springPress
 import com.pox.kernelmanager.ui.components.segmentColors
 import com.pox.kernelmanager.ui.components.segmentShape
 import com.pox.kernelmanager.ui.components.segmentTrack
@@ -97,7 +99,9 @@ fun TuningScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).segmentTrack()
             ) {
                 tabs.forEachIndexed { index, item ->
+                    val press = remember { MutableInteractionSource() }
                     SegmentedButton(
+                        modifier = Modifier.springPress(press), interactionSource = press,
                         selected = tab == item,
                         onClick = {
                             tab = item

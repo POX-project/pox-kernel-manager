@@ -1,5 +1,7 @@
 package com.pox.kernelmanager.ui.screens
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.pox.kernelmanager.ui.components.springPress
 import com.pox.kernelmanager.ui.components.segmentColors
 import com.pox.kernelmanager.ui.components.segmentShape
 import com.pox.kernelmanager.ui.components.segmentTrack
@@ -109,7 +111,9 @@ fun AppearanceScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             SectionHeader(title = "Mode")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp).segmentTrack()) {
                 ThemeMode.entries.forEachIndexed { index, mode ->
+                    val press = remember { MutableInteractionSource() }
                     SegmentedButton(
+                        modifier = Modifier.springPress(press), interactionSource = press,
                         selected = ThemeManager.mode == mode,
                         onClick = { ThemeManager.updateMode(mode) },
                         shape = segmentShape(index, ThemeMode.entries.size),

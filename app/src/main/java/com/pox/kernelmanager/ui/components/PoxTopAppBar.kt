@@ -10,7 +10,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.*
 import com.kyant.backdrop.Backdrop
-import com.pox.kernelmanager.ui.liquid.InteractiveHighlight
 import com.pox.kernelmanager.ui.liquid.glassPane
 import com.pox.kernelmanager.ui.liquid.GlassImage
 import com.pox.kernelmanager.ui.liquid.LocalGlassImage
@@ -201,26 +200,22 @@ private fun HeaderCircle(
     content: @Composable (taps: Int) -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
-    val scope = rememberCoroutineScope()
-    val glow = remember(scope) { InteractiveHighlight(scope) }
     val haptics = LocalHapticFeedback.current
     val spec = LocalThemeSpec.current
     var taps by remember { mutableIntStateOf(0) }
     Box(
         Modifier
             .size(size)
-            .springPress(source, 0.16f)
+            .springPress(source, 0.08f)
             .headerSurface(wallpaper, picture, fill)
             .clip(CircleShape)
-            .then(glow.modifier)
             .hoverable(source)
-            .clickable(interactionSource = source, indication = ripple(color = MaterialTheme.colorScheme.primary),
+            .clickable(interactionSource = source, indication = null,
                 enabled = enabled, role = Role.Button) {
                 taps++
                 if (spec.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
-            }
-            .then(glow.gestureModifier),
+            },
         contentAlignment = Alignment.Center
     ) { content(taps) }
 }

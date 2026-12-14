@@ -1,5 +1,13 @@
 package com.pox.kernelmanager.ui.theme
 
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.DelegatableNode
+import com.pox.kernelmanager.ui.components.PressIndication
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -42,6 +50,14 @@ fun liveColor(): Color =
     if (LocalThemeSpec.current.palette == PaletteKind.SUZUKU) MaterialTheme.colorScheme.tertiary
     else MaterialTheme.colorScheme.primary
 
+/** Feedback for people who turned motion off: none, rather than a highlight box. */
+private object NoHighlight : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = object : Modifier.Node() {}
+    override fun equals(other: Any?) = other === this
+    override fun hashCode() = -1
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PoxTheme(content: @Composable () -> Unit) {
     val spec = ThemeManager.spec
@@ -73,7 +89,13 @@ fun PoxTheme(content: @Composable () -> Unit) {
             typography = remember(spec) { poxTypography(spec) },
             shapes = remember(spec.corner, spec.cardShape) { themeShapes(spec.corner, spec.cardShape) }
         ) {
-            AppBackgroundContainer(content = content)
+            // Material's ripple and hover layers paint a translucent box over controls.
+            CompositionLocalProvider(
+                LocalRippleConfiguration provides null,
+                LocalIndication provides if (spec.motion) PressIndication() else NoHighlight
+            ) {
+                AppBackgroundContainer(content = content)
+            }
         }
     }
 }

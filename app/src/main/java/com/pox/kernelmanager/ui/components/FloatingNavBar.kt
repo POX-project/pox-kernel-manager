@@ -1,5 +1,7 @@
 package com.pox.kernelmanager.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -97,16 +99,20 @@ fun FloatingNavBar(
                 items.forEachIndexed { index, item ->
                     val labelled = spec.navLabels == NavLabels.ALWAYS ||
                         (spec.navLabels == NavLabels.SELECTED && index == selected)
+                    val ink by animateColorAsState(
+                        if (index == selected) scheme.onPrimary else scheme.onSurface,
+                        tween(420), label = "Tab ink"
+                    )
                     LiquidBottomTab(
                         selected = index == selected,
                         onClick = { onSelect(index) },
                         modifier = if (labelled) Modifier else Modifier.semantics { contentDescription = item.title }
                     ) {
-                        Icon(item.icon, contentDescription = null, tint = scheme.onSurface,
+                        Icon(item.icon, contentDescription = null, tint = ink,
                             modifier = Modifier.size(spec.navIconSize.dp))
                         if (labelled) {
                             Text(item.title, style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -130,7 +136,12 @@ fun FloatingNavBar(
                 else -> null
             }
         ) {
-            Row(
+            if (spec.navIndicator == NavIndicator.WIDE) {
+                SlidingTabs(items, selected, spec, content) {
+                    if (spec.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onSelect(it)
+                }
+            } else Row(
                 (if (spec.navFloating) Modifier else Modifier.navigationBarsPadding())
                     .height(spec.navHeight.dp)
                     .padding(horizontal = 8.dp),
@@ -149,42 +160,16 @@ fun FloatingNavBar(
                         active -> scheme.primary
                         else -> content
                     }
-                    if (marker == NavIndicator.WIDE) {
-                        // Icon and label side by side, both inside the pill.
-                        val source = remember { MutableInteractionSource() }
-                        val ink = if (active) scheme.onPrimary else content
-                        Row(
-                            (if (spec.navCompact) Modifier.width(92.dp) else Modifier.weight(1f))
-                                .springPress(source, 0.14f)
-                                .height(48.dp)
-                                .clip(CircleShape)
-                                .background(if (active) scheme.primary else Color.Transparent)
-                                .selectable(selected = active, interactionSource = source, indication = ripple(), role = Role.Tab) {
-                                    if (spec.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onSelect(index)
-                                }
-                                .then(if (labelled) Modifier else Modifier.semantics { contentDescription = item.title }),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(item.icon, contentDescription = null, tint = ink, modifier = Modifier.size(spec.navIconSize.dp))
-                            if (labelled) {
-                                Text(item.title, style = MaterialTheme.typography.labelSmall, color = ink,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        return@forEachIndexed
-                    }
                     val source = remember { MutableInteractionSource() }
-                    val swell by animateFloatAsState(if (active) 1.12f else 1f, spring(0.35f, 350f), label = "Active tab")
+                    val swell by animateFloatAsState(if (active) 1.12f else 1f, spring(0.8f, 110f), label = "Active tab")
                     Column(
                         (if (spec.navCompact) Modifier.width(68.dp) else Modifier.weight(1f))
-                            .springPress(source, 0.14f)
+                            .springPress(source, 0.07f)
                             .fillMaxHeight()
                             .padding(vertical = 4.dp)
                             .clip(if (block) shape else RoundedCornerShape(16.dp))
                             .background(if (block) scheme.primary else Color.Transparent)
-                            .selectable(selected = active, interactionSource = source, indication = ripple(), role = Role.Tab) {
+                            .selectable(selected = active, interactionSource = source, indication = null, role = Role.Tab) {
                                 if (spec.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onSelect(index)
                             }
