@@ -102,17 +102,15 @@ object CustomProfilesRepository {
     }
 
     suspend fun applyColorProfile(profile: CustomColorProfile): TuningApplyResult = withContext(Dispatchers.IO) {
-        setActiveColorProfileId(profile.id)
         TuningRepository.setColorCustom(
             sat = profile.saturation,
             contrast = profile.contrast,
             brightness = profile.brightness,
             satAdj = profile.saturationAdjustment
-        )
+        ).also { if (it.isHardwareApplied) setActiveColorProfileId(profile.id) }
     }
 
     suspend fun applyKprofile(profile: CustomKprofile): TuningApplyResult = withContext(Dispatchers.IO) {
-        setActiveKprofileId(profile.id)
         // 1. Set Gaming Mode & Kprofiles Level to Custom
         // 2. The kernel custom profile (kp_mode 4) applies the 10 tunables
         //    from custom_params, so push them BEFORE activating mode 4 —
@@ -134,32 +132,26 @@ object CustomProfilesRepository {
             profile.rescueOpp
         ).joinToString(" ")
 
-        val steps = listOf(
-            TuningRepository.setGamingMode(profile.gamingMode),
-            TuningRepository.setKprofilesCustomParams(customParams),
-            TuningRepository.setKprofilesMode(KprofilesLevel.CUSTOM),
-            // 3. Set Touch
-            TuningRepository.setTouchBoost(profile.touchGameMode),
-            TuningRepository.setTouchSensitivity(profile.touchSensitivity),
-            // 4. Set BORE Scheduler
-            TuningRepository.setSchedBore(profile.schedBore),
-            TuningRepository.setSchedBurstPenaltyScale(profile.schedBurstPenaltyScale),
-            TuningRepository.setSchedBurstPenaltyOffset(profile.schedBurstPenaltyOffset),
-            TuningRepository.setSchedBurstInheritType(profile.schedBurstInheritType),
-            // 5. Set Hardware Features
-            TuningRepository.setDynamicFsync(profile.dynamicFsync),
-            TuningRepository.setFastCharge(profile.fastCharge),
-            TuningRepository.setHealthCalibrationMode(profile.healthCalibration),
-            TuningRepository.setColorMode(profile.colorMode)
-        )
+        val mode = TuningRepository.setAutoKp(false)
+        if (!mode.isHardwareApplied) return@withContext mode
+        val baseline = TuningRepository.setGamingMode(profile.gamingMode)
+        if (!baseline.isHardwareApplied) return@withContext baseline
+        val params = TuningRepository.setKprofilesCustomParams(customParams)
+        if (!params.isHardwareApplied) return@withContext params
+        val activated = TuningRepository.setKprofilesMode(KprofilesLevel.CUSTOM)
+        if (!activated.isHardwareApplied) return@withContext activated
 
-        // The kernel write chain reports per-step truth; a profile that cannot
-        // reach the kernel must not claim a successful hardware apply.
-        val failed = steps.count { !it.isHardwareApplied }
-        TuningApplyResult(
-            isHardwareApplied = failed == 0,
-            message = if (failed == 0) "Profile '${profile.name}' applied successfully"
-            else "Profile '${profile.name}' applied with $failed of ${steps.size} kernel writes rejected - check root access and kernel build"
+        val optional = listOf(
+            "touch sensitivity" to TuningRepository.setTouchSensitivity(profile.touchSensitivity),
+            "BORE" to TuningRepository.setSchedBore(profile.schedBore),
+            "burst scale" to TuningRepository.setSchedBurstPenaltyScale(profile.schedBurstPenaltyScale),
+            "burst offset" to TuningRepository.setSchedBurstPenaltyOffset(profile.schedBurstPenaltyOffset),
+            "burst inheritance" to TuningRepository.setSchedBurstInheritType(profile.schedBurstInheritType),
+            "display mode" to TuningRepository.setColorMode(profile.colorMode)
         )
+        setActiveKprofileId(profile.id)
+        val skipped = optional.filterNot { it.second.isHardwareApplied }.map { it.first }
+        val details = if (skipped.isEmpty()) "" else " · Unavailable: " + skipped.joinToString()
+        TuningApplyResult(true, "Profile '${profile.name}' applied$details")
     }
 }

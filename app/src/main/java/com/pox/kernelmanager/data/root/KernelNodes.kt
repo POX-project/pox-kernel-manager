@@ -69,16 +69,10 @@ object KernelNodes {
 
     // ---- perfmgr: FPS cap (syslimiter.c, MHz) ----
 
-    const val FPS_60 = "/proc/perfmgr/syslimiter/syslimiter_fps_60"
-    const val FPS_90 = "/proc/perfmgr/syslimiter/syslimiter_fps_90"
-    const val FPS_120 = "/proc/perfmgr/syslimiter/syslimiter_fps_120"
-    const val FPS_144 = "/proc/perfmgr/syslimiter/syslimiter_fps_144"
 
     /** Set non-zero to bypass the limiter entirely. */
-    const val FPS_FORCE_DISABLE = "/proc/perfmgr/syslimiter/syslimiter_force_disable"
 
     /** Percent of frames allowed to exceed the limit. */
-    const val FPS_TOLERANCE = "/proc/perfmgr/syslimiter/syslimiter_tolerance_percent"
 
     // ---- perfmgr: ioctl surfaces (perf_ioctl.c, mode 0664) ----
 
@@ -315,8 +309,6 @@ object KernelNodes {
         SCHED_BURST_INHERIT_TYPE,
         BOOST_FG,
         USRTCH,
-        FPS_144,
-        FPS_FORCE_DISABLE,
         PERF_IOCTL,
         PROFILE_PROC,
         "/sys/kernel/xswapd/enabled",
@@ -375,7 +367,7 @@ object KernelNodes {
         val allCandidates = mutableListOf(
             TOUCH_GAME_MODE_PROC, USRTCH, "/proc/perfmgr/tchbst/kernel/tb_enable",
             TOUCH_SENSITIVITY_PROC, GAMING_MODE_PROC, GAMING_MODE_SYS, BOOST_FG,
-            FPS_144, DYNAMIC_FSYNC_PROC,
+            DYNAMIC_FSYNC_PROC,
             DRIVEDROID_CDROM_PROC, DRIVEDROID_CDROM_SYS, DRIVEDROID_LUN0_SYS,
             "/dev/memcg/memory.xswapd.enable", FAST_CHARGE_PROC,
             BATTERY_BYPASS_PROC, BATTERY_BYPASS_SYS,
@@ -405,7 +397,6 @@ object KernelNodes {
         val touchBoost = writable(TOUCH_GAME_MODE_PROC) || writable(USRTCH) || writable("/proc/perfmgr/tchbst/kernel/tb_enable")
         val touchSensitivity = writable(TOUCH_SENSITIVITY_PROC)
         val perfBoost = writable(GAMING_MODE_PROC) || writable(GAMING_MODE_SYS) || writable(BOOST_FG)
-        val fpsCap = writable(FPS_144)
 
         val dynFsync = writable(DYNAMIC_FSYNC_PROC)
         val driveDroid = writable(DRIVEDROID_CDROM_PROC) || writable(DRIVEDROID_CDROM_SYS) || writable(DRIVEDROID_LUN0_SYS)
@@ -466,7 +457,6 @@ object KernelNodes {
             TuningFeature.BORE_SCHEDULER to schedBore,
             TuningFeature.TOUCH_BOOST to touchBoost,
             TuningFeature.TOUCH_SENSITIVITY to touchSensitivity,
-            TuningFeature.FPS_CAP to fpsCap,
             TuningFeature.DYNAMIC_FSYNC to dynFsync,
             TuningFeature.DRIVEDROID to driveDroid,
             TuningFeature.XSWAPD to xswapd,

@@ -57,50 +57,6 @@ object TuningRepository {
      * so a missing `/proc/perfmgr` node was indistinguishable from a working
      * write. Nothing here targets a node this kernel does not build.
      */
-    private val pathToConfigKey: Map<String, String> = mapOf(
-        KernelNodes.GAMING_MODE_PROC to "gaming_mode",
-        KernelNodes.GAMING_MODE_SYS to "gaming_mode",
-        KernelNodes.KPROFILES_MODE to "kprofiles_mode",
-        KernelNodes.KPROFILES_AUTO to "auto_kp",
-        KernelNodes.HEALTH_CALIBRATION_PROC to "health_calibration",
-        KernelNodes.HEALTH_CALIBRATION_SYS to "health_calibration",
-        KernelNodes.OPP_VOLTAGE_GUARD_PROC to "opp_voltage_guard",
-        KernelNodes.OPP_VOLTAGE_GUARD_SYS to "opp_voltage_guard",
-        KernelNodes.HBM_MODE_PROC to "hbm_mode",
-        KernelNodes.TORCH_BRIGHTNESS_PROC to "torch_brightness",
-        KernelNodes.TORCH_BRIGHTNESS_SYS to "torch_brightness",
-        KernelNodes.COLOR_MODE_PROC to "color_mode",
-        KernelNodes.COLOR_MODE_SYS to "color_mode",
-        KernelNodes.TRUE_TONE_PROC to "true_tone",
-        KernelNodes.TRUE_TONE_SYS to "true_tone",
-        KernelNodes.TOUCH_GAME_MODE_PROC to "touch_game_mode",
-        KernelNodes.TOUCH_SENSITIVITY_PROC to "touch_sensitivity",
-        KernelNodes.DT2W_PROC to "dt2w",
-        KernelNodes.DYNAMIC_FSYNC_PROC to "dynamic_fsync",
-        KernelNodes.FAST_CHARGE_PROC to "fast_charge",
-        KernelNodes.CHARGE_WATT_PROC to "charge_watt",
-        KernelNodes.PD_MIN_WATT_PROC to "pd_min_watt",
-        KernelNodes.PD_MAX_WATT_PROC to "pd_max_watt",
-        KernelNodes.HEADPHONE_GAIN_PROC to "headphone_gain",
-        KernelNodes.MIC_GAIN_PROC to "mic_gain",
-        KernelNodes.ACTIVE_MIC_PROC to "active_mic",
-        KernelNodes.ACTIVE_MIC_SYS to "active_mic",
-        KernelNodes.VIBRATOR_STRENGTH_PROC to "vibrator_strength",
-        KernelNodes.CAMERA_4K60_PROC to "camera_4k60",
-        KernelNodes.CAMERA_4K60_SYS to "camera_4k60",
-        KernelNodes.CAMERA_SLOG3_PROC to "camera_slog3",
-        KernelNodes.CAMERA_SLOG3_SYS to "camera_slog3",
-        KernelNodes.BATTERY_BYPASS_PROC to "battery_bypass",
-        KernelNodes.BATTERY_BYPASS_SYS to "battery_bypass",
-        KernelNodes.BATTERY_LIMIT_PROC to "battery_limit",
-        KernelNodes.BATTERY_LIMIT_SYS to "battery_limit",
-        KernelNodes.SCHED_BORE_SYS to "sched_bore",
-        KernelNodes.SCHED_BORE_PROC to "sched_bore",
-        KernelNodes.WAKELOCK_BLOCKER_PROC to "wakelock_blocker",
-        KernelNodes.DRIVEDROID_CDROM_PROC to "usb_cdrom",
-        KernelNodes.DRIVEDROID_CDROM_SYS to "usb_cdrom",
-    )
-
     @Volatile
     private var isApplyingPreset: Boolean = false
 
@@ -108,34 +64,17 @@ object TuningRepository {
         successLabel: String,
         vararg writes: Pair<String, String>
     ): TuningApplyResult {
-        if (!isApplyingPreset) {
-            markAdvancedCustomized(true)
-        }
-
-        // 1. Try unified fast path via PoxConfigBridge
-        val configEntries = mutableMapOf<String, String>()
         for ((path, value) in writes) {
-            val key = pathToConfigKey[path]
-            if (key != null) {
-                configEntries[key] = value
+            if (ShellUtils.fastWrite(path, value)) {
+                if (!isApplyingPreset) markAdvancedCustomized(true)
+                PoxConfigBridge.invalidateCache()
+                return TuningApplyResult(true, successLabel)
             }
         }
-        if (configEntries.isNotEmpty() && PoxConfigBridge.isSupported()) {
-            val ok = PoxConfigBridge.writeBatch(configEntries)
-            if (ok) return TuningApplyResult(true, successLabel)
-        }
-
-        // 2. Direct individual node fallback
-        val accepted = writes.filter { ShellUtils.fastWrite(it.first, it.second) }.map { it.first }.toSet()
-        val rejected = writes.map { it.first }.filterNot { it in accepted }
-
-        return when {
-            accepted.isNotEmpty() -> TuningApplyResult(true, successLabel)
-            else -> TuningApplyResult(
-                false,
-                "Kernel rejected the write - none of ${writes.joinToString { it.first }} are writable"
-            )
-        }
+        return TuningApplyResult(
+            false,
+            "Kernel rejected the write to ${writes.joinToString { it.first }}"
+        )
     }
 
     /** Nothing in pox-begonia-kernel implements this, so say so instead of writing. */
@@ -580,79 +519,60 @@ object TuningRepository {
     // ---- Gaming / performance ----
 
     suspend fun setGamingMode(level: GamingModeLevel): TuningApplyResult = withContext(Dispatchers.IO) {
-        prefs.edit().putInt("gaming_mode", level.value).apply()
         if (!ShellUtils.isRootAvailable()) return@withContext notApplied(level.title)
         if (!isSupported(TuningFeature.GAMING_MODE)) return@withContext unsupported(TuningFeature.GAMING_MODE)
 
-        val boost = boostForMode[level] ?: 0
-        val kpVal = when (level) {
-            GamingModeLevel.POWERSAVE -> "1"
-            GamingModeLevel.BALANCED -> "2"
-            GamingModeLevel.GAMING -> "3"
-            // EXTREME is a gaming_mode-only level: the kernel maps kp_mode 3 to
-            // plain GAMING, so writing kp_mode here would immediately downgrade
-            // the just-applied EXTREME hint. Write nothing for EXTREME.
-            GamingModeLevel.EXTREME -> null
-        }
-
-        val writes = buildList {
-            add(KernelNodes.GAMING_MODE_PROC to level.value.toString())
-            add(KernelNodes.GAMING_MODE_SYS to level.value.toString())
-            kpVal?.let { add(KernelNodes.KPROFILES_MODE to it) }
-            add(KernelNodes.BOOST_FG to boost.toString())
-        }
-
-        val boosted = applyKernelWrites(
-            successLabel = "${level.title} - EAS boost $boost",
-            *writes.toTypedArray()
+        val applied = applyKernelWrites(
+            "${level.title} requested",
+            KernelNodes.GAMING_MODE_PROC to level.value.toString(),
+            KernelNodes.GAMING_MODE_SYS to level.value.toString()
         )
+        if (!applied.isHardwareApplied) return@withContext applied
 
-        if (boost > 0) {
-            applyTouchBoost(true, level)
-        } else {
-            applyTouchBoost(false, level)
+        val effective = ShellUtils.fastRead(KernelNodes.GAMING_MODE_PROC)
+            ?.lineSequence()?.firstOrNull { it.startsWith("gaming_mode:") }
+            ?.substringAfter(':')?.trim()?.toIntOrNull()
+            ?: ShellUtils.fastRead(KernelNodes.GAMING_MODE_SYS)?.trim()?.toIntOrNull()
+        if (effective != level.value) {
+            return@withContext TuningApplyResult(
+                false, "Requested ${level.title}; current mode is " +
+                    (GamingModeLevel.entries.firstOrNull { it.value == effective }?.title ?: "unavailable")
+            )
         }
-
-        boosted
+        prefs.edit().putInt("gaming_mode", level.value).apply()
+        TuningApplyResult(true, "${level.title} applied")
     }
 
     suspend fun setKprofilesMode(level: KprofilesLevel): TuningApplyResult = withContext(Dispatchers.IO) {
-        prefs.edit().putInt("kprofiles_mode", level.value).apply()
         if (!ShellUtils.isRootAvailable()) return@withContext notApplied(level.title)
         if (!isSupported(TuningFeature.KPROFILES)) return@withContext unsupported(TuningFeature.KPROFILES)
 
-        val gamingVal = when (level) {
-            KprofilesLevel.BATTERY -> "-1"
-            KprofilesLevel.BALANCED -> "0"
-            KprofilesLevel.PERFORMANCE -> "1"
-            KprofilesLevel.DISABLED -> "0"
-            // kp_mode 4 is an orthogonal custom-profile activation; it must
-            // not clobber the gaming_mode level a profile applied just before.
-            KprofilesLevel.CUSTOM -> null
-        }
-
-        val writes = buildList {
-            add(KernelNodes.KPROFILES_MODE to level.value.toString())
-            gamingVal?.let {
-                add(KernelNodes.GAMING_MODE_PROC to it)
-                add(KernelNodes.GAMING_MODE_SYS to it)
-            }
-        }
-
-        applyKernelWrites(
-            successLabel = "Kprofiles mode set to ${level.title}",
-            *writes.toTypedArray()
+        val applied = applyKernelWrites(
+            "${level.title} requested",
+            KernelNodes.KPROFILES_MODE to level.value.toString()
         )
+        val expected = if (level == KprofilesLevel.DISABLED) KprofilesLevel.BALANCED.value else level.value
+        if (applied.isHardwareApplied &&
+            ShellUtils.fastRead(KernelNodes.KPROFILES_MODE)?.trim()?.toIntOrNull() == expected) {
+            prefs.edit().putInt("kprofiles_mode", level.value).apply()
+            TuningApplyResult(true, "${level.title} applied")
+        } else {
+            TuningApplyResult(false, "Kernel did not report ${level.title} as active")
+        }
     }
 
     suspend fun setAutoKp(enable: Boolean): TuningApplyResult = withContext(Dispatchers.IO) {
-        prefs.edit().putBoolean("auto_kp", enable).apply()
         if (!ShellUtils.isRootAvailable()) return@withContext notApplied("Auto-KP")
         val v = if (enable) "1" else "0"
-        applyKernelWrites(
-            successLabel = if (enable) "Auto-KP adaptive engine active" else "Auto-KP engine stopped (manual hints only)",
+        val result = applyKernelWrites(
+            successLabel = if (enable) "Automatic profiles enabled" else "Manual profiles enabled",
             KernelNodes.KPROFILES_AUTO to v
         )
+        if (!result.isHardwareApplied || ShellUtils.fastRead(KernelNodes.KPROFILES_AUTO)?.trim() != v) {
+            return@withContext TuningApplyResult(false, "Could not confirm the automatic profile setting")
+        }
+        prefs.edit().putBoolean("auto_kp", enable).apply()
+        result
     }
 
     /**
@@ -831,16 +751,6 @@ object TuningRepository {
         )
     }
 
-    suspend fun setFpsCap(enabled: Boolean): TuningApplyResult = withContext(Dispatchers.IO) {
-        prefs.edit().putBoolean("fps_cap", enabled).apply()
-        if (!ShellUtils.isRootAvailable()) return@withContext notApplied("FPS cap")
-        if (!isSupported(TuningFeature.FPS_CAP)) return@withContext unsupported(TuningFeature.FPS_CAP)
-
-        applyKernelWrites(
-            successLabel = if (enabled) "FPS cap released" else "FPS cap enforced at 60/90/120/144",
-            KernelNodes.FPS_FORCE_DISABLE to if (enabled) "0" else "1"
-        )
-    }
 
     // ---- Battery guard & charging controls ----
 
@@ -1206,11 +1116,11 @@ object TuningRepository {
 
     suspend fun setSlog3(enable: Boolean): TuningApplyResult = withContext(Dispatchers.IO) {
         prefs.edit().putBoolean("camera_slog3", enable).apply()
-        if (!ShellUtils.isRootAvailable()) return@withContext notApplied("Sony S-Log3")
+        if (!ShellUtils.isRootAvailable()) return@withContext notApplied("Cinema display preview")
         if (!isSupported(TuningFeature.CAMERA_SLOG3)) return@withContext unsupported(TuningFeature.CAMERA_SLOG3)
         val v = if (enable) "1" else "0"
         applyKernelWrites(
-            successLabel = if (enable) "Sony S-Log3 Cinema Flat gamma active" else "Standard camera ISP curve restored",
+            successLabel = if (enable) "Cinema display preset applied" else "Reference display preset applied",
             KernelNodes.CAMERA_SLOG3_PROC to v,
             KernelNodes.CAMERA_SLOG3_SYS to v,
             KernelNodes.CAMERA_LOG_PROC to v,
@@ -1324,15 +1234,6 @@ object TuningRepository {
 
     // ---- Storage ----
 
-    suspend fun setDynamicFsync(enable: Boolean): TuningApplyResult = withContext(Dispatchers.IO) {
-        prefs.edit().putBoolean("dynamic_fsync", enable).apply()
-        if (!ShellUtils.isRootAvailable()) return@withContext notApplied("Dynamic Fsync")
-        if (!isSupported(TuningFeature.DYNAMIC_FSYNC)) return@withContext unsupported(TuningFeature.DYNAMIC_FSYNC)
-        applyKernelWrites(
-            successLabel = if (enable) "Dynamic Fsync active" else "Dynamic Fsync disabled",
-            KernelNodes.DYNAMIC_FSYNC_PROC to if (enable) "1" else "0"
-        )
-    }
 
     suspend fun setDriveDroidCdrom(enable: Boolean): TuningApplyResult = withContext(Dispatchers.IO) {
         prefs.edit().putBoolean("drivedroid_cdrom", enable).apply()
@@ -1435,42 +1336,6 @@ object TuningRepository {
         if (ok) TuningApplyResult(true, "ZRAM set to ${sizeMb}MB") else TuningApplyResult(false, "Kernel rejected ${sizeMb}MB (try 64/128/256/512)")
     }
 
-    /** Cap the frame rate using MediaTek's syslimiter. */
-    suspend fun setFpsCap(fps: Int): TuningApplyResult = withContext(Dispatchers.IO) {
-        if (!ShellUtils.isRootAvailable()) return@withContext notApplied("FPS cap")
-        if (!isSupported(TuningFeature.FPS_CAP)) return@withContext unsupported(TuningFeature.FPS_CAP)
-
-        if (fps == 0) {
-            // 0 means uncapped: clear the limiter.
-            return@withContext applyKernelWrites(
-                successLabel = "FPS cap released",
-                KernelNodes.FPS_FORCE_DISABLE to "1"
-            )
-        }
-
-        val megahertz = fps * 1000
-        val nodes = mapOf(
-            60 to KernelNodes.FPS_60,
-            90 to KernelNodes.FPS_90,
-            120 to KernelNodes.FPS_120,
-            144 to KernelNodes.FPS_144
-        )
-        val target = nodes[fps]
-            ?: return@withContext TuningApplyResult(false, "This kernel exposes 60/90/120/144 only")
-
-        val cleared = applyKernelWrites(
-            successLabel = "FPS cap cleared on the other refresh rates",
-            *nodes.filterValues { it != target }.values.map { it to "0" }.toTypedArray()
-        )
-        val applied = applyKernelWrites(
-            successLabel = "FPS capped at $fps",
-            KernelNodes.FPS_FORCE_DISABLE to "0",
-            target to megahertz.toString()
-        )
-
-        if (applied.isHardwareApplied) applied
-        else TuningApplyResult(cleared.isHardwareApplied, applied.message)
-    }
 
     fun getActiveTuningMode(): String {
         return prefs.getString("active_tuning_mode", "BRAINLESS") ?: "BRAINLESS"
@@ -1486,20 +1351,25 @@ object TuningRepository {
         prefs.edit().putBoolean("advanced_customized", customized).apply()
     }
 
-    fun getActiveBoundPresetTitle(): String {
-        val lastBound = prefs.getString("last_bound_preset", null)
-        if (!lastBound.isNullOrBlank()) return lastBound
-        val mode = getActiveTuningMode()
-        return when (mode) {
-            "BRAINLESS" -> "Brainless • ${getActiveBrainlessProfile().title}"
-            "EASY" -> "Easy Mode • ${getActiveEasyTier().title} (${getActiveEasyProfile().title})"
-            else -> "Brainless • ${getActiveBrainlessProfile().title}"
-        }
+    fun getActiveBoundPresetTitle(): String =
+        prefs.getString("last_bound_preset", null).orEmpty()
+
+    fun shouldRestoreProfileOnBoot(): Boolean = prefs.getBoolean("restore_profile_on_boot", false)
+
+    fun setRestoreProfileOnBoot(enabled: Boolean) {
+        prefs.edit().putBoolean("restore_profile_on_boot", enabled).apply()
+    }
+
+    suspend fun restoreBoundPresetOnBoot(): Boolean {
+        if (!shouldRestoreProfileOnBoot() || isAdvancedCustomized() ||
+            prefs.getString("last_bound_preset", null).isNullOrBlank()) return true
+        return reapplyBoundPreset().isHardwareApplied
     }
 
     suspend fun reapplyBoundPreset(): TuningApplyResult {
-        val mode = getActiveTuningMode()
-        return if (mode == "EASY") {
+        val bound = getActiveBoundPresetTitle()
+        if (bound.isEmpty()) return TuningApplyResult(false, "Apply a preset before restoring it")
+        return if (bound.startsWith("Easy Mode")) {
             val tier = getActiveEasyTier()
             val profile = getActiveEasyProfile()
             val preset = EasyModePresets.getPreset(tier, profile)
@@ -1543,16 +1413,11 @@ object TuningRepository {
         isApplyingPreset = true
         try {
             AdaptiveLearningManager.syncWithKernelTelemetry()
-            val stats = AdaptiveLearningManager.getStats()
+            val stats = AdaptiveLearningManager.getPresetStats()
             val base = BrainlessPresets.getPreset(profile)
             val adapted = BrainlessPresets.adaptPreset(base, stats)
 
-            prefs.edit()
-                .putString("active_tuning_mode", "BRAINLESS")
-                .putString("active_brainless_profile", profile.name)
-                .putString("last_bound_preset", "Brainless • ${profile.title}")
-                .putBoolean("advanced_customized", false)
-                .apply()
+
 
             val gMode = when (adapted.effectiveGamingMode) {
                 -1 -> GamingModeLevel.POWERSAVE
@@ -1560,45 +1425,31 @@ object TuningRepository {
                 2 -> GamingModeLevel.EXTREME
                 else -> GamingModeLevel.BALANCED
             }
-            val kpMode = when (adapted.effectiveKprofileLevel) {
-                1 -> KprofilesLevel.BATTERY
-                2 -> KprofilesLevel.BALANCED
-                3 -> KprofilesLevel.PERFORMANCE
-                else -> KprofilesLevel.BALANCED
-            }
-            val healthMode = when (adapted.effectiveHealthCalibration) {
-                1 -> HealthCalibrationMode.AUTO_ADAPTIVE
-                2 -> HealthCalibrationMode.PERF_GUARD
-                3 -> HealthCalibrationMode.LONGEVITY
-                else -> HealthCalibrationMode.AUTO_ADAPTIVE
-            }
+            val manual = setAutoKp(false)
+            if (!manual.isHardwareApplied) return@withContext manual
+            val mode = setGamingMode(gMode)
+            if (!mode.isHardwareApplied) return@withContext mode
 
-            setGamingMode(gMode)
-            setKprofilesMode(kpMode)
-            setSchedBore(adapted.effectiveSchedBoreEnabled)
-            setSchedBurstPenaltyScale(adapted.effectiveBurstPenaltyScale)
-            setSchedBurstPenaltyOffset(adapted.effectiveBurstPenaltyOffset)
-            setSchedBurstInheritType(adapted.effectiveBurstInheritType)
-            setTouchBoost(adapted.effectiveTouchGameMode)
-            setTouchSensitivity(adapted.effectiveTouchSensitivity)
-            setFastCharge(adapted.effectiveFastChargeEnabled)
-            setChargeWatt(adapted.effectiveChargeWatt)
-            setDynamicFsync(adapted.effectiveDynamicFsync)
-            setWakelockBlocker(adapted.effectiveWakelockBlocker)
-            setTrueTone(adapted.effectiveTrueTone)
-            setHealthCalibrationMode(healthMode)
-
-            // Apply physical silicon calibration limits
-            setBatteryEsr(stats.batteryEsrMohm)
-            setOppSagCeiling(adapted.effectiveOppCeilingKhz)
-            setThermalGradient(stats.thermalRiseRateMcs)
-            setOppVoltageGuard(true)
-
-            val adaptiveSummary = if (adapted.isAdapted) " • Adapted to your battery & silicon" else ""
-            TuningApplyResult(
-                isHardwareApplied = true,
-                message = "Activated & bound ${profile.title}$adaptiveSummary"
+            val optional = listOf(
+                "BORE" to setSchedBore(adapted.effectiveSchedBoreEnabled),
+                "burst scale" to setSchedBurstPenaltyScale(adapted.effectiveBurstPenaltyScale),
+                "burst offset" to setSchedBurstPenaltyOffset(adapted.effectiveBurstPenaltyOffset),
+                "burst inheritance" to setSchedBurstInheritType(adapted.effectiveBurstInheritType),
+                "touch boost" to setTouchBoost(adapted.effectiveTouchGameMode),
+                "touch sensitivity" to setTouchSensitivity(adapted.effectiveTouchSensitivity),
+                "wake policy" to setWakelockBlocker(adapted.effectiveWakelockBlocker),
+                "display profile" to setTrueTone(adapted.effectiveTrueTone)
             )
+            val skipped = optional.filterNot { it.second.isHardwareApplied }.map { it.first }
+            prefs.edit()
+                .putString("active_tuning_mode", "BRAINLESS")
+                .putString("active_brainless_profile", profile.name)
+                .putString("last_bound_preset", "Brainless • ${profile.title}")
+                .putBoolean("advanced_customized", false)
+                .apply()
+            val title = profile.title
+            val details = if (skipped.isEmpty()) "" else " · Unavailable: " + skipped.joinToString()
+            TuningApplyResult(true, "$title applied$details")
         } finally {
             isApplyingPreset = false
         }
@@ -1611,16 +1462,10 @@ object TuningRepository {
         try {
             // 1. Sync real-time feedback from kernel
             AdaptiveLearningManager.syncWithKernelTelemetry()
-            val stats = AdaptiveLearningManager.getStats()
+            val stats = AdaptiveLearningManager.getPresetStats()
             val adapted = EasyModePresets.adaptPreset(config, stats)
 
-            prefs.edit()
-                .putString("active_tuning_mode", "EASY")
-                .putString("active_easy_tier", config.tier.name)
-                .putString("active_easy_profile", config.profile.name)
-                .putString("last_bound_preset", "Easy Mode • ${config.tier.title} (${config.profile.title})")
-                .putBoolean("advanced_customized", false)
-                .apply()
+
 
             val gMode = when (adapted.effectiveGamingMode) {
                 -1 -> GamingModeLevel.POWERSAVE
@@ -1628,45 +1473,32 @@ object TuningRepository {
                 2 -> GamingModeLevel.EXTREME
                 else -> GamingModeLevel.BALANCED
             }
-            val kpMode = when (adapted.effectiveKprofileLevel) {
-                1 -> KprofilesLevel.BATTERY
-                2 -> KprofilesLevel.BALANCED
-                3 -> KprofilesLevel.PERFORMANCE
-                else -> KprofilesLevel.BALANCED
-            }
-            val healthMode = when (adapted.effectiveHealthCalibration) {
-                1 -> HealthCalibrationMode.AUTO_ADAPTIVE
-                2 -> HealthCalibrationMode.PERF_GUARD
-                3 -> HealthCalibrationMode.LONGEVITY
-                else -> HealthCalibrationMode.AUTO_ADAPTIVE
-            }
+            val manual = setAutoKp(false)
+            if (!manual.isHardwareApplied) return@withContext manual
+            val mode = setGamingMode(gMode)
+            if (!mode.isHardwareApplied) return@withContext mode
 
-            setGamingMode(gMode)
-            setKprofilesMode(kpMode)
-            setSchedBore(adapted.effectiveSchedBoreEnabled)
-            setSchedBurstPenaltyScale(adapted.effectiveBurstPenaltyScale)
-            setSchedBurstPenaltyOffset(adapted.effectiveBurstPenaltyOffset)
-            setSchedBurstInheritType(adapted.effectiveBurstInheritType)
-            setTouchBoost(adapted.effectiveTouchGameMode)
-            setTouchSensitivity(adapted.effectiveTouchSensitivity)
-            setFastCharge(adapted.effectiveFastChargeEnabled)
-            setChargeWatt(adapted.effectiveChargeWatt)
-            setDynamicFsync(adapted.effectiveDynamicFsync)
-            setWakelockBlocker(adapted.effectiveWakelockBlocker)
-            setTrueTone(adapted.effectiveTrueTone)
-            setHealthCalibrationMode(healthMode)
-
-            // Apply physical silicon calibration limits
-            setBatteryEsr(stats.batteryEsrMohm)
-            setOppSagCeiling(adapted.effectiveOppCeilingKhz)
-            setThermalGradient(stats.thermalRiseRateMcs)
-            setOppVoltageGuard(true)
-
-            val adaptiveSummary = if (adapted.isAdapted) " • Adapted to your silicon & battery" else ""
-            TuningApplyResult(
-                isHardwareApplied = true,
-                message = "Applied & bound ${config.tier.title} (${config.profile.title})$adaptiveSummary"
+            val optional = listOf(
+                "BORE" to setSchedBore(adapted.effectiveSchedBoreEnabled),
+                "burst scale" to setSchedBurstPenaltyScale(adapted.effectiveBurstPenaltyScale),
+                "burst offset" to setSchedBurstPenaltyOffset(adapted.effectiveBurstPenaltyOffset),
+                "burst inheritance" to setSchedBurstInheritType(adapted.effectiveBurstInheritType),
+                "touch boost" to setTouchBoost(adapted.effectiveTouchGameMode),
+                "touch sensitivity" to setTouchSensitivity(adapted.effectiveTouchSensitivity),
+                "wake policy" to setWakelockBlocker(adapted.effectiveWakelockBlocker),
+                "display profile" to setTrueTone(adapted.effectiveTrueTone)
             )
+            val skipped = optional.filterNot { it.second.isHardwareApplied }.map { it.first }
+            prefs.edit()
+                .putString("active_tuning_mode", "EASY")
+                .putString("active_easy_tier", config.tier.name)
+                .putString("active_easy_profile", config.profile.name)
+                .putString("last_bound_preset", "Easy Mode • ${config.tier.title} (${config.profile.title})")
+                .putBoolean("advanced_customized", false)
+                .apply()
+            val title = "${config.tier.title} (${config.profile.title})"
+            val details = if (skipped.isEmpty()) "" else " · Unavailable: " + skipped.joinToString()
+            TuningApplyResult(true, "$title applied$details")
         } finally {
             isApplyingPreset = false
         }

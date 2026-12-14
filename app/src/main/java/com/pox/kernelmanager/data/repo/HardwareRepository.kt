@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import com.pox.kernelmanager.data.model.BuildChannel
 import com.pox.kernelmanager.PoxApplication
 import com.pox.kernelmanager.data.model.CpuCoreStat
 import com.pox.kernelmanager.data.model.DeviceInfo
@@ -19,8 +20,13 @@ import kotlin.math.abs
 object HardwareRepository {
 
     suspend fun getDeviceInfo(): DeviceInfo = withContext(Dispatchers.IO) {
-        val procVersion = ShellUtils.fastRead("/proc/version") ?: System.getProperty("os.version") ?: ""
-        val utsRelease = ShellUtils.fastRead("/proc/sys/kernel/osrelease") ?: ""
+        val versionPath = "/proc/version"
+        val releasePath = "/proc/sys/kernel/osrelease"
+        val versions = ShellUtils.batchRead(listOf(versionPath, releasePath, KernelNodes.POX_BUILD_PROC))
+        val procVersion = versions[versionPath]?.takeIf { it.isNotBlank() }
+            ?: readDirect(versionPath) ?: System.getProperty("os.version").orEmpty()
+        val utsRelease = versions[releasePath]?.takeIf { it.isNotBlank() }
+            ?: readDirect(releasePath) ?: System.getProperty("os.version").orEmpty()
 
         val isPox = utsRelease.contains("Pox", ignoreCase = true) || procVersion.contains("Pox", ignoreCase = true)
 
@@ -28,7 +34,8 @@ object HardwareRepository {
         // intentionally variant-free (always 4.14.357-Pox). Older builds did
         // encode the edition and commit in utsRelease, so keep that as a
         // fallback for devices that have not updated yet.
-        val poxBuild = ShellUtils.fastRead(KernelNodes.POX_BUILD_PROC)
+        val poxBuild = (versions[KernelNodes.POX_BUILD_PROC]?.takeIf { it.isNotBlank() }
+            ?: readDirect(KernelNodes.POX_BUILD_PROC))
             ?.lineSequence()
             ?.mapNotNull { line ->
                 val separator = line.indexOf('=')
@@ -78,6 +85,7 @@ object HardwareRepository {
             linuxVersion = linuxVersion,
             kernelEdition = edition,
             commitHash = commit,
+            buildChannel = if (isPox) BuildChannel.kernelBadge(utsRelease, poxBuild["channel"]) else null,
             isPoxKernel = isPox,
             rootProvider = rootEnv.provider,
             rootProviderVersion = rootEnv.version,
@@ -87,7 +95,26 @@ object HardwareRepository {
         )
     }
 
-    suspend fun getHardwareStats(): HardwareStats = withContext(Dispatchers.IO) {
+    data class CpuTicks(val total: Long, val idle: Long) {
+        fun usageSince(previous: CpuTicks): Int? {
+            val elapsed = total - previous.total
+            val idleElapsed = idle - previous.idle
+            if (elapsed <= 0 || idleElapsed !in 0..elapsed) return null
+            return ((elapsed - idleElapsed) * 100.0 / elapsed).toInt()
+        }
+    }
+
+    internal fun parseCpuTicks(content: String?): CpuTicks? {
+        val fields = content?.lineSequence()?.firstOrNull { it.startsWith("cpu ") }
+            ?.trim()?.split(Regex("\\s+"))?.drop(1)?.take(8) ?: return null
+        val values = fields.map { it.toLongOrNull() ?: return null }
+        if (values.size < 4 || values.any { it < 0 }) return null
+        return CpuTicks(values.sum(), values[3] + (values.getOrNull(4) ?: 0))
+    }
+
+    suspend fun getHardwareStats(
+        onCpuTicks: (CpuTicks?) -> Int? = { null }
+    ): HardwareStats = withContext(Dispatchers.IO) {
         // Collect telemetry using zero-overhead direct File reads; only unreadable nodes fallback to shell
         val statNodes = listOf(
             "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq",
@@ -102,6 +129,12 @@ object HardwareRepository {
             "/sys/kernel/ged/hal/current_freqency",
             "/sys/kernel/ged/hal/gpu_utilization",
             "/proc/meminfo",
+            "/proc/stat",
+            "/proc/pressure/memory",
+            "/sys/devices/system/cpu/cpufreq/policy0/cpuinfo_min_freq",
+            "/sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq",
+            "/sys/devices/system/cpu/cpufreq/policy6/cpuinfo_min_freq",
+            "/sys/devices/system/cpu/cpufreq/policy6/cpuinfo_max_freq",
             "/sys/block/zram0/mm_stat",
             "/sys/block/zram0/disksize"
         )
@@ -126,10 +159,10 @@ object HardwareRepository {
         val cores = mutableListOf<CpuCoreStat>()
         for (i in 0 until 8) {
             val freqPath = "/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq"
-            val fallbackFreq = if (i >= 6) 1085000 else 1400000
-            val curFreq = (batch[freqPath]?.toIntOrNull() ?: fallbackFreq) / 1000
-            val minFreq = if (i >= 6) 800 else 400
-            val maxFreq = if (i >= 6) 2050 else 2000
+            val curFreq = batch[freqPath]?.toIntOrNull()?.div(1000) ?: continue
+            val policy = "/sys/devices/system/cpu/cpufreq/policy${if (i >= 6) 6 else 0}"
+            val minFreq = batch["$policy/cpuinfo_min_freq"]?.toIntOrNull()?.div(1000) ?: 0
+            val maxFreq = batch["$policy/cpuinfo_max_freq"]?.toIntOrNull()?.div(1000) ?: 0
 
             cores.add(
                 CpuCoreStat(
@@ -142,7 +175,7 @@ object HardwareRepository {
             )
         }
 
-        val governor = batch["/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"] ?: "schedutil"
+        val governor = batch["/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"] ?: "Unavailable"
 
         // 2. GPU Frequency & Load (MediaTek Mali-G76 MC4)
         val gpuFreqKhz = batch["/sys/kernel/ged/hal/current_freqency"]
@@ -150,12 +183,12 @@ object HardwareRepository {
         val gpuFreq = if (gpuFreqKhz != null) {
             (gpuFreqKhz / (if (gpuFreqKhz > 10000) 1000 else 1)).toInt()
         } else {
-            800
+            0
         }
 
         val gpuLoadVal = batch["/sys/kernel/ged/hal/gpu_utilization"]
             ?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.toIntOrNull()
-        val gpuLoad = gpuLoadVal?.coerceIn(0, 100) ?: 12
+        val gpuLoad = gpuLoadVal?.takeIf { it in 0..100 } ?: -1
 
         // 3. RAM & ZRAM (from /proc/meminfo)
         val meminfo = batch["/proc/meminfo"] ?: ""
@@ -258,8 +291,8 @@ object HardwareRepository {
             val isFastCharge = fastChargeNode == "1" || (pluggedInt == BatteryManager.BATTERY_PLUGGED_AC && fastChargeNode != "0")
 
             val chargerSource = when {
-                pluggedInt == BatteryManager.BATTERY_PLUGGED_AC -> if (isFastCharge) "AC Fast Charge (18W)" else "AC Standard (10W)"
-                pluggedInt == BatteryManager.BATTERY_PLUGGED_USB -> "USB 2.0 (500mA SDP)"
+                pluggedInt == BatteryManager.BATTERY_PLUGGED_AC -> if (isFastCharge) "AC · Fast charge enabled" else "AC charging"
+                pluggedInt == BatteryManager.BATTERY_PLUGGED_USB -> "USB charging"
                 pluggedInt == BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Wireless Charging"
                 isCharging -> "Charger Connected"
                 else -> "Battery (Discharging)"
@@ -273,9 +306,12 @@ object HardwareRepository {
 
             // Current & Wattage
             val currentUa = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
-            val sysfsCurrent = readDirect("/sys/class/power_supply/battery/current_now")?.toIntOrNull()
-                ?: ShellUtils.fastRead("/sys/class/power_supply/battery/current_now")?.toIntOrNull() ?: 0
-            val effectiveUa = if (currentUa != 0 && abs(currentUa) < 10000000) currentUa else sysfsCurrent
+            val effectiveUa = if (currentUa in -9_999_999..9_999_999 && currentUa != 0) {
+                currentUa
+            } else {
+                readDirect("/sys/class/power_supply/battery/current_now")?.toIntOrNull()
+                    ?: ShellUtils.fastRead("/sys/class/power_supply/battery/current_now")?.toIntOrNull() ?: 0
+            }
             val rawMa = if (effectiveUa != 0 && abs(effectiveUa) < 10000000) {
                 effectiveUa / 1000
             } else {
@@ -317,6 +353,10 @@ object HardwareRepository {
             cpuGovernor = governor,
             gpuFreqMhz = gpuFreq,
             gpuLoadPercent = gpuLoad,
+            cpuUsagePercent = onCpuTicks(parseCpuTicks(batch["/proc/stat"])),
+            memoryPressurePercent = batch["/proc/pressure/memory"]?.lineSequence()
+                ?.firstOrNull { it.startsWith("some ") }?.substringAfter("avg10=", "")
+                ?.substringBefore(' ')?.toFloatOrNull(),
             ramTotalMb = ramTotal / 1024,
             ramUsedMb = ramUsed / 1024,
             ramFreeMb = ramAvailable / 1024,

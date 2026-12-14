@@ -13,7 +13,6 @@ enum class TuningFeature(val label: String, val unsupportedReason: String) {
     BORE_SCHEDULER("BORE scheduler", "Grant root - /proc/perfmgr/sched_bore is not writable"),
     TOUCH_BOOST("Touch boost", "Grant root - /proc/perfmgr/touch_game_mode or usrtch is not writable"),
     TOUCH_SENSITIVITY("Touch sensitivity", "Grant root - /proc/perfmgr/touch_sensitivity is not writable"),
-    FPS_CAP("FPS cap", "Grant root - /proc/perfmgr/syslimiter is not writable"),
 
     FAST_CHARGE("Fast charging", "Grant root - /proc/perfmgr/fast_charge is not writable"),
     BYPASS_CHARGING("Bypass charging", "Grant root - /proc/perfmgr/battery_bypass is not writable"),
@@ -30,7 +29,7 @@ enum class TuningFeature(val label: String, val unsupportedReason: String) {
     WAKELOCK_BLOCKER("Wakelock blocker", "Grant root - /proc/perfmgr/wakelock_blocker is not writable"),
 
     CAMERA_4K60("Camera 4K60 FPS", "Grant root - /proc/perfmgr/camera_4k60 is not writable"),
-    CAMERA_SLOG3("Sony S-Log3 Cinema", "Grant root - /proc/perfmgr/slog3 is not writable"),
+    CAMERA_SLOG3("Cinema display preview Cinema", "Grant root - /proc/perfmgr/slog3 is not writable"),
     TORCH_BRIGHTNESS("Flashlight overdrive", "Grant root - /proc/perfmgr/torch_brightness is not writable"),
 
     WORKQUEUE_POWER_EFFICIENT("Workqueue power efficiency", "Grant root - /sys/module/workqueue/parameters/power_efficient is not writable"),

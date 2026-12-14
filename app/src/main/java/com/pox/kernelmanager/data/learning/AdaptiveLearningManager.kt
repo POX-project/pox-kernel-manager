@@ -23,7 +23,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 data class LearningStats(
-    val isAutoEnabled: Boolean = true,
+    val isAutoEnabled: Boolean = false,
     val totalCycles: Int = 0,
     val averageLoadTempC: Float = 38.5f,
     val efficiencyIndex: Int = 94,
@@ -36,7 +36,9 @@ data class LearningStats(
     val peakVoltageSagMv: Int = 240,
     val lastCalibratedTimestamp: String = "Never",
     val statusSummary: String = "Active • Monitoring Silicon & Discharge Profile"
-)
+) {
+    val isCalibrated: Boolean get() = lastCalibratedTimestamp !in setOf("Never", "Not Yet Calibrated")
+}
 
 data class CalibrationProgress(
     val phase: Int,
@@ -74,6 +76,7 @@ object AdaptiveLearningManager {
     }
 
     fun init(context: Context) {
+        if (!isEnabled()) return
         CoroutineScope(Dispatchers.IO).launch {
             syncWithKernelTelemetry()
             // Boot-time hardware profile restoration
@@ -95,6 +98,7 @@ object AdaptiveLearningManager {
      * telemetry from /proc/perfmgr/health_status (active OPP clamps and droop).
      */
     fun syncWithKernelTelemetry() {
+        if (!isEnabled()) return
         val raw = readSysfs("/proc/perfmgr/health_status") ?: return
         val map = raw.lines().mapNotNull { line ->
             val idx = line.indexOf('=')
@@ -128,6 +132,7 @@ object AdaptiveLearningManager {
      * Updates long-term average load temperature and adjusts efficiency index.
      */
     fun recordUsageFeedback(sampleTempC: Float, vMv: Int, iMa: Int) {
+        if (!isEnabled() || sampleTempC !in 15f..65f || vMv <= 0) return
         val currentAvg = prefs.getFloat(KEY_AVG_TEMP, 38.5f)
         val updatedAvg = (currentAvg * 0.95f + sampleTempC * 0.05f).coerceIn(15.0f, 65.0f)
         prefs.edit().putFloat(KEY_AVG_TEMP, updatedAvg).apply()
@@ -206,7 +211,7 @@ object AdaptiveLearningManager {
         val peakSag = prefs.getInt(KEY_VOLTAGE_SAG, 240)
 
         return LearningStats(
-            isAutoEnabled = prefs.getBoolean(KEY_AUTO_ENABLED, true),
+            isAutoEnabled = isEnabled(),
             totalCycles = realCycles,
             averageLoadTempC = prefs.getFloat(KEY_AVG_TEMP, realTempC),
             efficiencyIndex = realEfficiency,
@@ -219,6 +224,23 @@ object AdaptiveLearningManager {
             peakVoltageSagMv = peakSag,
             lastCalibratedTimestamp = prefs.getString(KEY_LAST_CALIBRATED, "Not Yet Calibrated") ?: "Not Yet Calibrated"
         )
+    }
+
+    fun isEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_ENABLED, false)
+
+    fun getPresetStats(): LearningStats {
+        val measured = getStats()
+        return if (measured.isAutoEnabled && measured.lastCalibratedTimestamp != "Not Yet Calibrated") {
+            measured
+        } else {
+            LearningStats(
+                maxSafeOppKhz = 0,
+                batteryDegradationFactor = 1f,
+                efficiencyIndex = 100,
+                averageLoadTempC = 39f,
+                dcirMohm = 0
+            )
+        }
     }
 
     fun setAutoEnabled(enabled: Boolean) {
@@ -355,9 +377,6 @@ object AdaptiveLearningManager {
         }
 
         try {
-            // Disarm existing limits for uncorrupted calibration
-            TuningRepository.setOppSagCeiling(0)
-
             // =========================================================================
             // PHASE 0: Quiescent Baseline Sampling (2.0s, Progress 0% -> 12%)
             // =========================================================================
@@ -540,9 +559,9 @@ object AdaptiveLearningManager {
                 onProgress?.invoke(
                     CalibrationProgress(
                         phase = 4,
-                        phaseName = "Hardware Latch & Commit",
+                        phaseName = "Cooldown and save",
                         progress = p,
-                        statusMessage = "Saving calibrated OPP droop profile to Pox Kernel driver...",
+                        statusMessage = "Saving the measured calibration values…",
                         liveVoltageMv = v,
                         liveCurrentMa = cur,
                         liveTempC = t
@@ -580,12 +599,11 @@ object AdaptiveLearningManager {
                 .putString(KEY_LAST_CALIBRATED, timestamp)
                 .apply()
 
-            // Push verified parameters into kernel drivers
-            TuningRepository.setBatteryEsr(rOhm)
-            TuningRepository.setOppSagCeiling(safeOppCeiling)
-            TuningRepository.setThermalGradient(thermalRiseMcs)
-            TuningRepository.setHealthCalibrationMode(HealthCalibrationMode.AUTO_ADAPTIVE)
-            TuningRepository.setOppVoltageGuard(true)
+            if (isEnabled()) {
+                TuningRepository.setBatteryEsr(rOhm)
+                TuningRepository.setOppSagCeiling(safeOppCeiling)
+                TuningRepository.setThermalGradient(thermalRiseMcs)
+            }
 
             getStats()
         } finally {

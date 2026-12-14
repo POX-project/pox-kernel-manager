@@ -8,6 +8,7 @@ data class DeviceInfo(
     val linuxVersion: String = "Linux 4.14.357",
     val kernelEdition: String = "",
     val commitHash: String = "",
+    val buildChannel: String? = null,
     val isPoxKernel: Boolean = false,
     val rootProvider: RootProvider = RootProvider.UNKNOWN,
     val rootProviderVersion: String = "",

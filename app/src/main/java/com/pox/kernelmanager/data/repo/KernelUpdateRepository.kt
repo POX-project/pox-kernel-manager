@@ -283,6 +283,7 @@ object KernelUpdateRepository {
         filename.contains("Onyx-ReSukiSU", true) -> "Onyx-ReSukiSU"
         filename.contains("Onyx-Kaeru", true) -> "Onyx-Kaeru"
         filename.contains("Onyx", true) -> "Onyx (Clean Unrooted)"
+        filename.contains("-root", true) -> "Pox Root"
         filename.contains("Granite", true) -> "Granite (LTS)"
         filename.contains("Obsidian", true) -> "Obsidian (iOS RAM)"
         else -> "Custom Edition"
@@ -301,6 +302,9 @@ object KernelUpdateRepository {
         }
         return false
     }
+
+    /** Fetches a small text asset such as a checksum file. */
+    suspend fun fetchText(url: String): String = withContext(Dispatchers.IO) { fetchUrl(url) }
 
     fun downloadPackageWithProgress(
         downloadUrl: String,
@@ -379,7 +383,7 @@ object KernelUpdateRepository {
      * unpacks AnyKernel3, and executes `META-INF/com/google/android/update-binary 3 1 "$ZIP"`,
      * streaming stdout and stderr live to the UI terminal.
      */
-    fun flashKernelDirectly(zipFile: File): Flow<FlashProgressEvent> = callbackFlow {
+    fun flashKernelDirectly(zipFile: File, rootChoice: String? = null): Flow<FlashProgressEvent> = callbackFlow {
         withContext(Dispatchers.IO) {
             send(FlashProgressEvent("Environment Check", "Checking root privileges..."))
             val env = ShellUtils.environment()
@@ -448,6 +452,7 @@ object KernelUpdateRepository {
                 export AKHOME=/data/local/tmp/pox_flasher/ak3
                 export OUTFD=1
                 export ZIPFILE='$stageZip'
+                export POX_ROOT='${rootChoice.orEmpty()}'
                 sh /data/local/tmp/pox_flasher/ak3/META-INF/com/google/android/update-binary 3 1 "${'$'}ZIPFILE" 2>&1
             """.trimIndent()
 

@@ -4,7 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.pox.kernelmanager.data.repo.TunablesRepository
 import com.pox.kernelmanager.data.repo.TuningRepository
+import com.pox.kernelmanager.data.repo.VanillaControls
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,12 +44,18 @@ class BootRestoreReceiver : BroadcastReceiver() {
                         false
                     }
                     val presetRestored = runCatching {
-                        TuningRepository.reapplyBoundPreset().isHardwareApplied
+                        TuningRepository.restoreBoundPresetOnBoot()
                     }.getOrElse {
                         Log.w(TAG, "Bound-preset restore failed", it)
                         false
                     }
-                    if (chargeRestored && presetRestored) return@launch
+                    // Unrooted Pox kernels: fails until the kernel learns our UID.
+                    val vanillaRestored = VanillaControls.restore(context.applicationContext)
+                    val tunablesRestored = runCatching { TunablesRepository.restore() }.getOrElse {
+                        Log.w(TAG, "Kernel settings restore failed", it)
+                        false
+                    }
+                    if (chargeRestored && presetRestored && vanillaRestored && tunablesRestored) return@launch
                     delay(RETRY_DELAY_MS)
                 }
             } finally {

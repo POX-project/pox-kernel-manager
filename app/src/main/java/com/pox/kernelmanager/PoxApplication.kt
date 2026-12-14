@@ -2,7 +2,6 @@ package com.pox.kernelmanager
 
 import android.app.Application
 import com.pox.kernelmanager.data.repo.TuningRepository
-import com.pox.kernelmanager.data.root.ShellUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,15 +23,12 @@ class PoxApplication : Application() {
         instance = this
         com.pox.kernelmanager.data.learning.AdaptiveLearningManager.init(this)
 
-        // Touching ShellUtils installs the libsu builder; pre-warm the root shell so
-        // the first dashboard read does not pay for the su prompt.
         appScope.launch {
-            ShellUtils.prewarm()
-            // The kernel keeps the charge cap and tuning presets in RAM and resets them to
-            // defaults on boot; repair them here when the boot receiver could not run.
+            com.pox.kernelmanager.data.repo.VanillaControls.register()
+            // Repair saved settings when the boot receiver could not run.
             runCatching {
                 TuningRepository.restoreChargeLimitFromPrefs()
-                TuningRepository.reapplyBoundPreset()
+                TuningRepository.restoreBoundPresetOnBoot()
             }
         }
     }

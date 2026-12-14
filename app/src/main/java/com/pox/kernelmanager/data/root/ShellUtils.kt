@@ -127,12 +127,6 @@ object ShellUtils {
         }
     }
 
-    /** Obtain a root shell ahead of the first UI read so later calls are instant. */
-    suspend fun prewarm() = withContext(Dispatchers.IO) {
-        runCatching { Shell.getShell() }
-        Unit
-    }
-
     /** Drop cached probe results. Call when returning to the foreground. */
     fun invalidateCache() {
         cached = null
@@ -312,7 +306,9 @@ object ShellUtils {
         "/data/adb/ksud", "/data/adb/ksu/bin/ksud", "/data/adb/ap/bin/apd"
     ).any { runCatching { File(it).exists() }.getOrDefault(false) }
 
-    suspend fun isRootAvailable(): Boolean = environment().granted
+    suspend fun isRootAvailable(): Boolean = withContext(Dispatchers.IO) {
+        runCatching { Shell.getShell().isRoot }.getOrDefault(false)
+    }
 
     suspend fun detectRootProvider(): RootProvider = environment().provider
 
