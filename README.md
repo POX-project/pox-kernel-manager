@@ -8,41 +8,26 @@ The official native companion Android application for the **Pox Kernel** (`POX-p
 
 ---
 
-## 🌟 Key Features
+## Features
 
-* **Dual Compatibility (Rooted & Unrooted)**:
-  * Seamlessly operates on both rooted devices (KernelSU-Next, APatch, Magisk) and clean unrooted ROMs.
-  * Never hangs or crashes waiting for root prompts; persists tuning options in local `SharedPreferences` when root is not granted.
-* **Accurate Hardware & Battery Telemetry**:
-  * Real-time battery percentage, voltage, battery temperature, and charging status via Android `BatteryManager`.
-  * Live octa-core CPU frequency monitor (Helio G90T 2x Cortex-A76 + 6x Cortex-A55).
-  * Mali-G76 MC4 GPU load and clock speed tracker.
-  * ZRAM and RAM allocation breakdown with live compression ratio calculation.
-* **Kernel Tuning & Power Governance**:
-  * Unified `/proc/perfmgr/gaming_mode` controller (Balanced, Gaming, Extreme).
-  * Direct-Power Bypass Charging mode to eliminate battery heating during heavy gaming.
-  * 240Hz Touch Gaming & Debounce driver toggles.
-  * HyperOS `xswapd` daemon toggle and on-demand 100MB force proactive memory reclamation.
-  * Hardware thermal guard and charging stop threshold limiter.
-* **OTA Kernel Updater**:
-  * Queries official GitHub release matrix directly from `POX-project/pox-begonia-kernel`.
-  * One-tap download and SHA-256 verification of AnyKernel3 flash packages.
-* **Diagnostics & SELinux**:
-  * Live kernel ring buffer (`dmesg`) viewer with search and log exporting.
-  * One-tap complete hardware report generation to `/sdcard/Download/`.
+- **Resource Monitor** shows CPU utilization and cluster frequencies, GPU load and frequency, RAM use, ZRAM, and memory pressure where the running kernel exposes those readings. Dashboard polling stops when the Dashboard leaves the foreground.
+- **Tuning profiles** apply scheduler, touch, display, and wake settings. The Manager reads back the selected performance mode and reports optional controls it could not apply. Boot restore and calibration are opt-in.
+- **Overclock** sets CPU and GPU ceilings on kernels built with the `overclock` overlay, with or without root. Open **Tune** and use the overclock button in the header. It is experimental, asks for confirmation, and resets on reboot.
+- **Appearance** ships Material 3 Expressive and Liquid Glass in the APK. Select a theme under **Settings → Appearance**, with independent controls for motion, light or dark mode, and the backdrop.
+- **Diagnostics and updates** provide kernel logs, device reports, and downloads from the Pox Kernel release repository.
 
 ---
 
 ## 🚀 Building from Source
 
 ### Prerequisites
-* JDK 17+
-* Android SDK (API 34 / Build Tools 34.0.0)
+* JDK 25 (Gradle 9.9.4, AGP 9.5.3, Kotlin 2.5.0)
+* Android SDK (API 37.2 / Build Tools 37.0.0)
 
 ```bash
 git clone https://github.com/POX-project/pox-kernel-manager.git
 cd pox-kernel-manager
-./gradlew assembleDebug
+./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
 The compiled APK will be generated at `app/build/outputs/apk/debug/app-debug.apk`.
@@ -51,3 +36,10 @@ The compiled APK will be generated at `app/build/outputs/apk/debug/app-debug.apk
 
 ## 🇵🇸 Solidarity
 Stand for Justice. Free Palestine. 🕊️
+
+## Credits
+
+* Liquid Glass theme: the [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) library by Kyant0, and the tab bar, toggle and slider from its catalog app (Apache-2.0).
+* Kode Mono font (SIL Open Font License).
+* Licence texts ship in `app/src/main/assets/licenses/`.
+
