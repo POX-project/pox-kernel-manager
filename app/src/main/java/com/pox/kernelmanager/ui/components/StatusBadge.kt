@@ -38,7 +38,7 @@ fun StatusBadge(
     val indicatorColor = if (isActive) activeColor else inactiveColor
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = containerColor,
         modifier = modifier
     ) {

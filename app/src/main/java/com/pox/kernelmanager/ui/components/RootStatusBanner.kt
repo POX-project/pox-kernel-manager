@@ -1,5 +1,6 @@
 package com.pox.kernelmanager.ui.components
 
+import com.pox.kernelmanager.ui.theme.PoxCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,11 +47,11 @@ fun RootStatusBanner(
         MaterialTheme.colorScheme.onErrorContainer
     }
 
-    Card(
+    PoxCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = container)
     ) {
         Row(

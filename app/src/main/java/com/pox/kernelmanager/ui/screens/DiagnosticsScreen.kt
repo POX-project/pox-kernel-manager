@@ -1,5 +1,7 @@
 package com.pox.kernelmanager.ui.screens
 
+import com.pox.kernelmanager.ui.theme.LocalNavInset
+import com.pox.kernelmanager.ui.theme.PoxCard
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,14 +74,15 @@ fun DiagnosticsScreen(
         },
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         contentWindowInsets = WindowInsets.statusBars,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = LocalNavInset.current)) },
         modifier = modifier
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
                 .verticalScroll(scrollState)
+                .padding(paddingValues)
+                .padding(bottom = LocalNavInset.current)
         ) {
             // Security & SELinux Section
             SectionHeader(
@@ -102,11 +105,11 @@ fun DiagnosticsScreen(
                     subtitle = "Real-time state exported by /proc/perfmgr/profile"
                 )
 
-                Card(
+                PoxCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 5.dp),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer
                     )
@@ -145,11 +148,11 @@ fun DiagnosticsScreen(
                 subtitle = "What this kernel actually exposes - share this if a control misbehaves"
             )
 
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
@@ -207,11 +210,11 @@ fun DiagnosticsScreen(
                 subtitle = "Generate full kernel bugreport including dmesg, meminfo, and mounts"
             )
 
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
@@ -241,7 +244,7 @@ fun DiagnosticsScreen(
                     Button(
                         onClick = { viewModel.exportFullReport() },
                         enabled = !uiState.isExporting,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = MaterialTheme.shapes.medium
                     ) {
                         if (uiState.isExporting) {
                             CircularProgressIndicator(
@@ -264,11 +267,11 @@ fun DiagnosticsScreen(
                 subtitle = "Live view of kernel ringbuffer events"
             )
 
-            OutlinedCard(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.outlinedCardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                 ),
@@ -304,11 +307,11 @@ fun DiagnosticsScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Solidarity Card (Free Palestine)
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer
                 )

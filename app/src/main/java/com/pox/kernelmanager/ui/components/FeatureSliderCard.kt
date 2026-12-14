@@ -1,5 +1,6 @@
 package com.pox.kernelmanager.ui.components
 
+import com.pox.kernelmanager.ui.components.PoxSlider
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -90,7 +91,7 @@ fun FeatureSliderCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = badgeColor
                 ) {
                     Text(
@@ -109,7 +110,7 @@ fun FeatureSliderCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
             )
-            Slider(
+            PoxSlider(
                 value = internalValue,
                 onValueChange = { newVal ->
                     internalValue = newVal

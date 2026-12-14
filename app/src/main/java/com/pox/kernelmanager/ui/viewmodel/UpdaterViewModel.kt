@@ -11,6 +11,9 @@ import com.pox.kernelmanager.data.repo.DownloadsStore
 import com.pox.kernelmanager.data.repo.HardwareRepository
 import com.pox.kernelmanager.data.repo.KernelUpdateRepository
 import com.pox.kernelmanager.data.repo.DownloadProgress
+import com.pox.kernelmanager.data.root.ShellUtils
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,6 +55,14 @@ class UpdaterViewModel : ViewModel() {
 
     val currentAppVersion: String = BuildConfig.VERSION_NAME
 
+    private val _runningVariant = MutableStateFlow<RootVariant?>(null)
+    val runningVariant: StateFlow<RootVariant?> = _runningVariant.asStateFlow()
+
+    private val _rootSwitchMessage = MutableStateFlow<String?>(null)
+    val rootSwitchMessage: StateFlow<String?> = _rootSwitchMessage.asStateFlow()
+
+    private var rootSwitchJob: Job? = null
+
     // Backwards-compatibility
     private val _availablePackages = MutableStateFlow<List<KernelPackageItem>>(emptyList())
     val availablePackages: StateFlow<List<KernelPackageItem>> = _availablePackages.asStateFlow()
@@ -64,6 +75,71 @@ class UpdaterViewModel : ViewModel() {
 
     init {
         checkForUpdates()
+        viewModelScope.launch {
+            val env = ShellUtils.environment()
+            val packages = env.probes.filterKeys { it == "pkg" }.values.toSet()
+            // The kernel says which variant it is; installed manager apps only
+            // hint at it, and an old one stays behind after a switch.
+            val declared = HardwareRepository.getDeviceInfo().kernelEdition
+            _runningVariant.value = RootVariant.entries.find { it.id == declared }
+                ?: RootVariant.running(env.provider, packages)
+        }
+    }
+
+    /**
+     * Downloads the chosen flavor, verifies it, and installs it. Writing the
+     * boot partition needs root, so an unrooted phone only gets the verified
+     * zip saved for a one-time recovery flash.
+     */
+    fun switchRoot(variant: RootVariant) {
+        if (rootSwitchJob?.isActive == true || _isFlashingActive.value) return
+        rootSwitchJob = viewModelScope.launch {
+            _rootSwitchMessage.value = null
+            try {
+                val codename = HardwareRepository.getDeviceInfo().codename.lowercase()
+                if (!codename.startsWith("begonia")) error("Root builds exist only for begonia.")
+
+                val releases = KernelUpdateRepository.fetchLatestReleases()
+                val found = findRootAsset(releases, variant, "begonia")
+                    ?: error("No release has ${variant.assetName("begonia")} with a checksum yet.")
+                val expected = parseSha256(KernelUpdateRepository.fetchText(found.checksum.browser_download_url))
+                    ?: error("The release checksum file is not valid.")
+
+                val zip = File(PoxApplication.instance.cacheDir, found.zip.name)
+                KernelUpdateRepository.downloadPackageWithProgress(found.zip.browser_download_url, zip)
+                    .collect { progress ->
+                        _updateState.value = UpdateState.Downloading(
+                            packageName = found.zip.name,
+                            progressPercent = progress.percent,
+                            downloadedMb = progress.downloadedMb,
+                            totalMb = progress.totalMb,
+                            speedKbps = progress.speedKbps
+                        )
+                    }
+                if (!KernelUpdateRepository.verifySha256(zip, expected)) {
+                    zip.delete()
+                    error("SHA-256 integrity check failed.")
+                }
+
+                if (ShellUtils.environment().granted) {
+                    flashKernelDirectly(zip, variant.id) { finishRootSwitch(variant) }
+                } else {
+                    val location = DownloadsStore.write(
+                        fileName = variant.savedName("begonia"),
+                        mimeType = "application/zip",
+                        content = zip.readBytes()
+                    )
+                    _updateState.value = UpdateState.Idle
+                    _rootSwitchMessage.value = "Saved to $location. This app has no root, " +
+                        "so flash it once from recovery. Later switches install from here."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _updateState.value = UpdateState.Idle
+                _rootSwitchMessage.value = e.message ?: "Could not switch root."
+            }
+        }
     }
 
     fun setCategory(category: UpdateCategory) {
@@ -197,7 +273,24 @@ class UpdaterViewModel : ViewModel() {
     /**
      * Direct in-app AnyKernel3 flash (KernelFlasher).
      */
-    fun flashKernelDirectly(file: File) {
+    /**
+     * The new root's manager app is installed now, while this kernel's root
+     * still works; nothing in the boot image can do it after the reboot.
+     */
+    private suspend fun finishRootSwitch(variant: RootVariant) {
+        val apk = variant.managerApk
+        val installed = apk == null ||
+            ShellUtils.runCommand("pm install -r /data/local/tmp/$apk").isSuccess
+        // APatch and FolkPatch make a new superkey on every install.
+        val key = _flashLogs.value.firstOrNull { "Key is" in it }?.substringAfter("ui_print")?.trim()
+        _rootSwitchMessage.value = listOfNotNull(
+            "Reboot to finish.",
+            "Install /sdcard/$apk by hand after the reboot.".takeUnless { installed },
+            key?.let { "Write this down, the new root app asks for it: $it" }
+        ).joinToString(" ")
+    }
+
+    fun flashKernelDirectly(file: File, rootChoice: String? = null, onSuccess: suspend () -> Unit = {}) {
         viewModelScope.launch {
             _flashLogs.value = emptyList()
             _isFlashingActive.value = true
@@ -205,7 +298,7 @@ class UpdaterViewModel : ViewModel() {
             _updateState.value = UpdateState.Flashing("Starting direct kernel flash...", emptyList())
 
             try {
-                KernelUpdateRepository.flashKernelDirectly(file).collect { event ->
+                KernelUpdateRepository.flashKernelDirectly(file, rootChoice).collect { event ->
                     val updated = _flashLogs.value.toMutableList().apply { add(event.line) }
                     _flashLogs.value = updated
                     _updateState.value = UpdateState.Flashing(event.step, updated)
@@ -214,6 +307,7 @@ class UpdaterViewModel : ViewModel() {
                         _isFlashingActive.value = false
                         _flashingSuccess.value = event.isSuccess
                         if (event.isSuccess) {
+                            onSuccess()
                             _updateState.value = UpdateState.FlashSuccess(event.line, updated)
                         } else {
                             _updateState.value = UpdateState.FlashFailed(event.line, updated)

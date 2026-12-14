@@ -9,6 +9,8 @@ import com.pox.kernelmanager.data.repo.HardwareRepository
 import com.pox.kernelmanager.data.root.ShellUtils
 import com.pox.kernelmanager.data.learning.AdaptiveLearningManager
 import com.pox.kernelmanager.util.TelegramShare
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class DashboardUiState(
     val deviceInfo: DeviceInfo = DeviceInfo(),
@@ -35,71 +38,60 @@ class DashboardViewModel : ViewModel() {
      * the background or the Dashboard tab leaves the composition.
      */
     private var monitorJob: Job? = null
+    private var previousCpuTicks: HardwareRepository.CpuTicks? = null
 
-    init {
-        refresh()
-    }
-
-    /**
-     * Drop the cached probe and reload.
-     *
-     * Called on every resume because root can be granted while the app is in the
-     * background; without this the denial from the previous foreground session
-     * would still be in effect.
-     */
     fun onAppForegrounded() {
+        if (monitorJob?.isActive == true) return
         ShellUtils.invalidateCache()
         refresh()
-        startHardwareMonitorLoop()
     }
 
-    /**
-     * Cancel the 1.5 s polling loop. Called on ON_PAUSE and when the Dashboard
-     * composable leaves the composition, so no shell round-trip happens while
-     * the app is invisible.
-     */
     fun onAppBackgrounded() {
-        stopHardwareMonitorLoop()
+        monitorJob?.cancel()
+        monitorJob = null
+        previousCpuTicks = null
     }
 
     fun refresh() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val info = HardwareRepository.getDeviceInfo()
-            val stats = HardwareRepository.getHardwareStats()
-            _uiState.update {
-                it.copy(
-                    deviceInfo = info,
-                    stats = stats,
-                    isLoading = false,
-                    // Whether *this app* holds root, not whether some framework is installed.
-                    isRootGranted = info.rootGranted
-                )
-            }
-        }
-    }
-
-    fun startHardwareMonitorLoop() {
-        if (monitorJob?.isActive == true) return
-        monitorJob = viewModelScope.launch {
-            while (isActive) {
-                delay(3000)
-                try {
-                    val stats = HardwareRepository.getHardwareStats()
-                    AdaptiveLearningManager.recordUsageFeedback(
-                        sampleTempC = stats.batteryTempC,
-                        vMv = stats.batteryVoltageMv,
-                        iMa = stats.batteryCurrentMa
-                    )
-                    _uiState.update { it.copy(stats = stats) }
-                } catch (_: Exception) { }
-            }
-        }
-    }
-
-    private fun stopHardwareMonitorLoop() {
         monitorJob?.cancel()
-        monitorJob = null
+        monitorJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            while (isActive) {
+                try {
+                    val previous = previousCpuTicks
+                    var sample: HardwareRepository.CpuTicks? = null
+                    val stats = HardwareRepository.getHardwareStats { ticks ->
+                        sample = ticks
+                        ticks?.let { current -> previous?.let(current::usageSince) }
+                    }
+                    previousCpuTicks = sample
+                    val needsDeviceInfo = _uiState.value.isLoading
+                    val info = if (needsDeviceInfo) HardwareRepository.getDeviceInfo() else null
+                    _uiState.update {
+                        it.copy(
+                            deviceInfo = info ?: it.deviceInfo,
+                            stats = stats,
+                            isLoading = false,
+                            isRootGranted = info?.rootGranted ?: it.isRootGranted
+                        )
+                    }
+                    if (AdaptiveLearningManager.isEnabled()) {
+                        withContext(Dispatchers.IO) {
+                            AdaptiveLearningManager.recordUsageFeedback(
+                                sampleTempC = stats.batteryTempC,
+                                vMv = stats.batteryVoltageMv,
+                                iMa = stats.batteryCurrentMa
+                            )
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    _uiState.update { it.copy(isLoading = false) }
+                }
+                delay(3000)
+            }
+        }
     }
 
     /** Share current kernel device info to Telegram via system share sheet. */

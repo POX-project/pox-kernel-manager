@@ -1,5 +1,6 @@
 package com.pox.kernelmanager.ui.components
 
+import com.pox.kernelmanager.ui.theme.PoxCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,11 +36,11 @@ fun UnsupportedReason(
 ) {
     if (reason == null) return
 
-    Card(
+    PoxCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 2.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )

@@ -1,9 +1,9 @@
 package com.pox.kernelmanager.ui.components
 
+import com.pox.kernelmanager.ui.components.PoxSwitch
+import com.pox.kernelmanager.ui.theme.PoxCard
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,7 +25,7 @@ fun FeatureSwitchCard(
     enabled: Boolean = true
 ) {
     val haptic = LocalHapticFeedback.current
-    com.pox.kernelmanager.ui.theme.PoxCard(
+    PoxCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp)
@@ -38,7 +38,7 @@ fun FeatureSwitchCard(
         ) {
             if (icon != null) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = if (isChecked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.size(42.dp)
                 ) {
@@ -68,22 +68,13 @@ fun FeatureSwitchCard(
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Switch(
+            PoxSwitch(
                 checked = isChecked,
                 onCheckedChange = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onCheckedChange(it)
                 },
-                enabled = enabled,
-                thumbContent = if (isChecked) {
-                    {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(SwitchDefaults.IconSize)
-                        )
-                    }
-                } else null
+                enabled = enabled
             )
         }
     }

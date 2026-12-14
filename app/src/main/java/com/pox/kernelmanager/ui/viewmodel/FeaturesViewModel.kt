@@ -7,6 +7,7 @@ import com.pox.kernelmanager.data.model.KprofilesLevel
 import com.pox.kernelmanager.data.model.HealthCalibrationMode
 import com.pox.kernelmanager.data.model.TuningFeature
 import com.pox.kernelmanager.data.model.TuningFeatures
+import com.pox.kernelmanager.data.repo.TunablesRepository
 import com.pox.kernelmanager.data.repo.TuningRepository
 import com.pox.kernelmanager.data.root.ShellUtils
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +26,7 @@ data class FeaturesUiState(
     val features: TuningFeatures = TuningFeatures(),
     val isRootGranted: Boolean = false,
     val isLoading: Boolean = true,
-    val boundModeTitle: String = "Brainless • Stability",
+    val boundModeTitle: String = "",
     val isAdvancedCustomized: Boolean = false,
     val feedbackMessage: String? = null,
     val customColorProfiles: List<CustomColorProfile> = emptyList(),
@@ -76,13 +77,14 @@ class FeaturesViewModel : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val result = TuningRepository.applyBrainlessProfile(profile)
+            TunablesRepository.reapplySaved()
             val refreshed = TuningRepository.getTuningFeatures()
             _uiState.update {
                 it.copy(
                     features = refreshed,
                     isLoading = false,
                     boundModeTitle = TuningRepository.getActiveBoundPresetTitle(),
-                    isAdvancedCustomized = false,
+                    isAdvancedCustomized = TuningRepository.isAdvancedCustomized(),
                     feedbackMessage = result.message
                 )
             }
@@ -93,13 +95,14 @@ class FeaturesViewModel : ViewModel() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val result = TuningRepository.applyEasyPreset(config)
+            TunablesRepository.reapplySaved()
             val refreshed = TuningRepository.getTuningFeatures()
             _uiState.update {
                 it.copy(
                     features = refreshed,
                     isLoading = false,
                     boundModeTitle = TuningRepository.getActiveBoundPresetTitle(),
-                    isAdvancedCustomized = false,
+                    isAdvancedCustomized = TuningRepository.isAdvancedCustomized(),
                     feedbackMessage = result.message
                 )
             }
@@ -116,7 +119,7 @@ class FeaturesViewModel : ViewModel() {
                     features = refreshed,
                     isLoading = false,
                     boundModeTitle = TuningRepository.getActiveBoundPresetTitle(),
-                    isAdvancedCustomized = false,
+                    isAdvancedCustomized = TuningRepository.isAdvancedCustomized(),
                     feedbackMessage = result.message
                 )
             }
@@ -169,7 +172,6 @@ class FeaturesViewModel : ViewModel() {
 
     fun setTouchBoost(enable: Boolean) = apply { TuningRepository.setTouchBoost(enable) }
 
-fun setFpsCap(fps: Int) = apply { TuningRepository.setFpsCap(fps) }
 
 fun setIoScheduler(scheduler: String) = apply { TuningRepository.setIoScheduler(scheduler) }
 
@@ -216,7 +218,6 @@ fun setZramSizeMb(sizeMb: Long) = apply { TuningRepository.setZramSizeMb(sizeMb)
 
     fun setVibratorStrength(percent: Int) = apply { TuningRepository.setVibratorStrength(percent) }
 
-    fun toggleDynamicFsync(enable: Boolean) = apply { TuningRepository.setDynamicFsync(enable) }
 
     fun toggleDriveDroidCdrom(enable: Boolean) = apply { TuningRepository.setDriveDroidCdrom(enable) }
 

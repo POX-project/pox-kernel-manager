@@ -1,5 +1,9 @@
 package com.pox.kernelmanager.ui.screens
 
+import com.pox.kernelmanager.ui.components.HeaderAction
+import androidx.compose.material.icons.filled.MonitorHeart
+import com.pox.kernelmanager.ui.theme.LocalNavInset
+import com.pox.kernelmanager.ui.theme.PoxCard
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,7 +42,7 @@ import com.pox.kernelmanager.ui.viewmodel.UpdaterViewModel
 @Composable
 fun UpdaterScreen(
     viewModel: UpdaterViewModel,
-    onBack: (() -> Unit)? = null,
+    onOpenDiagnostics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -64,10 +68,10 @@ fun UpdaterScreen(
     Scaffold(
         topBar = {
             PoxTopAppBar(
-                title = "Updates & Flasher",
+                title = "Kernel",
                 onRefresh = { viewModel.checkForUpdates() },
                 isRefreshing = updateState is UpdateState.Checking,
-                onBack = onBack
+                end = HeaderAction(Icons.Default.MonitorHeart, "Diagnostics", onOpenDiagnostics)
             )
         },
         containerColor = Color.Transparent,
@@ -76,17 +80,24 @@ fun UpdaterScreen(
     ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-            contentPadding = PaddingValues(bottom = 16.dp)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = paddingValues.calculateTopPadding(),
+                bottom = 16.dp + LocalNavInset.current
+            )
         ) {
+            // Root flavor switcher
+            item {
+                RootSwitchCard(viewModel)
+            }
+
             // 1. Category Switcher (Kernel vs Pox Manager App)
             item {
-                Card(
+                PoxCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer
                     )
@@ -108,7 +119,7 @@ fun UpdaterScreen(
                                     )
                                 },
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp)
+                                shape = MaterialTheme.shapes.medium
                             )
                             FilterChip(
                                 selected = selectedCategory == UpdateCategory.APP_MANAGER,
@@ -122,7 +133,7 @@ fun UpdaterScreen(
                                     )
                                 },
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp)
+                                shape = MaterialTheme.shapes.medium
                             )
                         }
 
@@ -144,7 +155,7 @@ fun UpdaterScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
-                                shape = RoundedCornerShape(12.dp)
+                                shape = MaterialTheme.shapes.medium
                             )
                             FilterChip(
                                 selected = selectedChannel == ReleaseChannel.ACTIONS_BUILDS,
@@ -157,7 +168,7 @@ fun UpdaterScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
-                                shape = RoundedCornerShape(12.dp)
+                                shape = MaterialTheme.shapes.medium
                             )
                         }
                     }
@@ -166,11 +177,11 @@ fun UpdaterScreen(
 
             // 2. Status & Device Info Card
             item {
-                Card(
+                PoxCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )
@@ -201,7 +212,7 @@ fun UpdaterScreen(
                             FilledTonalButton(
                                 onClick = { viewModel.checkForUpdates() },
                                 enabled = updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading && !isFlashingActive,
-                                shape = RoundedCornerShape(14.dp)
+                                shape = MaterialTheme.shapes.medium
                             ) {
                                 Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -226,12 +237,12 @@ fun UpdaterScreen(
             // 3. KernelFlasher Local ZIP Flash Button (Only for Kernel Category)
             if (selectedCategory == UpdateCategory.KERNEL) {
                 item {
-                    OutlinedCard(
+                    PoxCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                             .clickable { localZipLauncher.launch("application/zip") },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.outlinedCardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainer
                         ),
@@ -246,7 +257,7 @@ fun UpdaterScreen(
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
-                                    .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)),
+                                    .background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.medium),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -296,11 +307,11 @@ fun UpdaterScreen(
             when (val state = updateState) {
                 is UpdateState.Checking -> {
                     item {
-                        Card(
+                        PoxCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = MaterialTheme.shapes.large,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                         ) {
                             Row(
@@ -319,11 +330,11 @@ fun UpdaterScreen(
                 }
                 is UpdateState.Downloading -> {
                     item {
-                        Card(
+                        PoxCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = MaterialTheme.shapes.large,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                         ) {
                             Column(modifier = Modifier.padding(20.dp)) {
@@ -363,11 +374,11 @@ fun UpdaterScreen(
                 }
                 is UpdateState.DownloadCompleted -> {
                     item {
-                        Card(
+                        PoxCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = MaterialTheme.shapes.large,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                         ) {
                             Column(modifier = Modifier.padding(20.dp)) {
@@ -392,7 +403,7 @@ fun UpdaterScreen(
                                 if (state.file.name.endsWith(".apk") || selectedCategory == UpdateCategory.APP_MANAGER) {
                                     Button(
                                         onClick = { viewModel.installAppUpdate(state.file, context) },
-                                        shape = RoundedCornerShape(12.dp)
+                                        shape = MaterialTheme.shapes.medium
                                     ) {
                                         Icon(Icons.Default.Android, contentDescription = null)
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -406,7 +417,7 @@ fun UpdaterScreen(
                                         Button(
                                             onClick = { viewModel.flashKernelDirectly(state.file) },
                                             modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(12.dp)
+                                            shape = MaterialTheme.shapes.medium
                                         ) {
                                             Icon(Icons.Default.FlashOn, contentDescription = null)
                                             Spacer(modifier = Modifier.width(6.dp))
@@ -415,7 +426,7 @@ fun UpdaterScreen(
                                         OutlinedButton(
                                             onClick = { viewModel.stageDownloadedPackageForRecovery(state.file) },
                                             modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(12.dp)
+                                            shape = MaterialTheme.shapes.medium
                                         ) {
                                             Text("Recovery Stage")
                                         }
@@ -427,11 +438,11 @@ fun UpdaterScreen(
                 }
                 is UpdateState.Error -> {
                     item {
-                        Card(
+                        PoxCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = MaterialTheme.shapes.large,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
@@ -487,12 +498,32 @@ fun UpdaterScreen(
                         Button(
                             onClick = { viewModel.downloadSelectedItem() },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp)
+                            shape = MaterialTheme.shapes.medium
                         ) {
                             Icon(Icons.Default.Download, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Download ${selectedItem?.tagOrRunNumber} (${String.format("%.1f", (selectedItem?.fileSizeBytes ?: 0L) / (1024f * 1024f))} MB)")
                         }
+                    }
+                }
+            }
+            item {
+                PoxCard(
+                    onClick = onOpenDiagnostics,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Diagnostics", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "SELinux, kernel nodes and log export",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(Icons.Default.ChevronRight, contentDescription = null)
                     }
                 }
             }
@@ -506,12 +537,12 @@ fun UpdateItemCard(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    OutlinedCard(
+    PoxCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .clickable { onClick() },
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.outlinedCardColors(
             containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer
             else MaterialTheme.colorScheme.surfaceContainerLow
@@ -605,7 +636,7 @@ fun UpdateItemCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 48.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)
                 ) {
                     Text(
@@ -637,11 +668,11 @@ fun TerminalConsoleCard(
         }
     }
 
-    Card(
+    PoxCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0F141C))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -685,7 +716,7 @@ fun TerminalConsoleCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 180.dp, max = 280.dp)
-                    .background(Color(0xFF070A0F), RoundedCornerShape(12.dp))
+                    .background(Color(0xFF070A0F), MaterialTheme.shapes.medium)
                     .padding(10.dp)
             ) {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
@@ -721,7 +752,7 @@ fun TerminalConsoleCard(
                         onClick = onRebootSystem,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = MaterialTheme.shapes.medium
                     ) {
                         Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -730,7 +761,7 @@ fun TerminalConsoleCard(
                     OutlinedButton(
                         onClick = onRebootRecovery,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = MaterialTheme.shapes.medium
                     ) {
                         Text("Recovery")
                     }
@@ -739,7 +770,7 @@ fun TerminalConsoleCard(
                 FilledTonalButton(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = MaterialTheme.shapes.medium
                 ) {
                     Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))

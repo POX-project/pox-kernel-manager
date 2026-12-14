@@ -1,5 +1,6 @@
 package com.pox.kernelmanager.ui.components
 
+import com.pox.kernelmanager.ui.theme.LocalThemeSpec
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -7,7 +8,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -22,9 +22,8 @@ fun SectionHeader(
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Text(
-            text = title,
+            text = if (LocalThemeSpec.current.capsSections) title.uppercase() else title,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
         if (subtitle != null) {

@@ -98,7 +98,7 @@ fun ChargingDetailCard(
 
                 // Power Flow Badge
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = when {
                         stats.isBypassActive -> MaterialTheme.colorScheme.tertiaryContainer
                         stats.batteryCurrentMa > 0 -> MaterialTheme.colorScheme.primaryContainer
@@ -264,7 +264,7 @@ private fun ChargingStatTile(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Row(

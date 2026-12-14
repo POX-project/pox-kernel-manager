@@ -1,5 +1,11 @@
 package com.pox.kernelmanager.ui.screens
 
+import com.pox.kernelmanager.ui.components.PoxSlider
+import com.pox.kernelmanager.ui.components.PoxSwitch
+import com.pox.kernelmanager.ui.theme.LocalNavInset
+import com.pox.kernelmanager.ui.components.Choice
+import com.pox.kernelmanager.ui.components.ChoiceRow
+import com.pox.kernelmanager.ui.theme.PoxCard
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,60 +32,28 @@ import com.pox.kernelmanager.data.model.HealthCalibrationMode
 import com.pox.kernelmanager.ui.components.*
 import com.pox.kernelmanager.ui.viewmodel.FeaturesViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun FeaturesScreen(
-    viewModel: FeaturesViewModel,
-    modifier: Modifier = Modifier
-) {
-    val uiState by viewModel.uiState.collectAsState()
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    // Root can be granted, or a module installed, while the app is backgrounded,
-    // so re-probe on resume or the stale result leaves everything greyed out.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner.lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.onAppForegrounded()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    LaunchedEffect(uiState.feedbackMessage) {
-        uiState.feedbackMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg)
-            viewModel.clearFeedback()
-        }
-    }
-
-    Scaffold(
-        topBar = {
-            PoxTopAppBar(
-                title = "Kernel Tuning",
-                onRefresh = { viewModel.loadFeatures() },
-                isRefreshing = uiState.isLoading
-            )
-        },
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-        contentWindowInsets = WindowInsets.statusBars,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        modifier = modifier
-    ) { paddingValues ->
-        FeaturesScreenContent(
-            viewModel = viewModel,
-            modifier = Modifier.padding(paddingValues)
-        )
-    }
+/** The groups the Controls tab is split into. */
+enum class TuneCategory(val label: String) {
+    PERFORMANCE("Performance"),
+    BATTERY("Battery"),
+    DISPLAY("Display & audio"),
+    MEMORY("Memory"),
+    SCHEDULER("Scheduler"),
+    NETWORK("Network"),
+    MEDIA("Camera & torch"),
+    STORAGE("Storage"),
+    HEALTH("Health")
 }
 
 @Composable
 fun FeaturesScreenContent(
     viewModel: FeaturesViewModel,
+    category: TuneCategory,
+    onOverclock: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val scrollState = rememberScrollState()
+    val scrollState = remember(category) { androidx.compose.foundation.ScrollState(0) }
     var showCreateKprofileDialog by remember { mutableStateOf(false) }
     var showCreateColorDialog by remember { mutableStateOf(false) }
 
@@ -88,6 +62,7 @@ fun FeaturesScreenContent(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
+                .padding(bottom = LocalNavInset.current)
         ) {
             RootStatusBanner(
                 granted = uiState.features.rootGranted,
@@ -95,11 +70,11 @@ fun FeaturesScreenContent(
             )
 
             // 0. Active Bound Preset Banner
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                shape = RoundedCornerShape(18.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
                 )
@@ -140,7 +115,7 @@ fun FeaturesScreenContent(
                                 )
                                 if (uiState.isAdvancedCustomized) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = MaterialTheme.shapes.extraSmall,
                                         color = MaterialTheme.colorScheme.tertiary
                                     ) {
                                         Text(
@@ -171,7 +146,7 @@ fun FeaturesScreenContent(
                         ) {
                             FilledTonalButton(
                                 onClick = { viewModel.resetToBoundModeDefaults() },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = MaterialTheme.shapes.medium,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                             ) {
                                 Icon(
@@ -191,17 +166,18 @@ fun FeaturesScreenContent(
                 }
             }
 
+            if (category == TuneCategory.PERFORMANCE) {
             // 1. Kprofiles & Gaming Governor
             SectionHeader(
                 title = "Kprofiles & Gaming Performance Governor",
                 subtitle = "In-kernel profile modes (/sys/kernel/kprofiles/kp_mode) & MediaTek perfmgr"
             )
 
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
@@ -219,7 +195,7 @@ fun FeaturesScreenContent(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
@@ -232,13 +208,12 @@ fun FeaturesScreenContent(
                         }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    ChoiceRow(modifier = Modifier.fillMaxWidth()) {
                         KprofilesLevel.entries.forEachIndexed { index, level ->
-                            SegmentedButton(
+                            Choice(
                                 selected = uiState.features.kprofilesMode == level,
                                 onClick = { viewModel.setKprofilesMode(level) },
-                                enabled = uiState.features.isSupported(TuningFeature.KPROFILES) || uiState.features.isSupported(TuningFeature.GAMING_MODE),
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = KprofilesLevel.entries.size)
+                                enabled = uiState.features.isSupported(TuningFeature.KPROFILES) || uiState.features.isSupported(TuningFeature.GAMING_MODE)
                             ) {
                                 Text(
                                     text = when (level) {
@@ -272,11 +247,11 @@ fun FeaturesScreenContent(
                 enabled = uiState.features.isSupported(TuningFeature.KPROFILES) || uiState.features.isSupported(TuningFeature.GAMING_MODE)
             )
 
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
@@ -315,11 +290,11 @@ fun FeaturesScreenContent(
                     uiState.customKprofiles.forEach { profile ->
                         val isActive = uiState.features.kprofilesMode == KprofilesLevel.CUSTOM &&
                             uiState.features.activeKprofileId == profile.id
-                        Card(
+                        PoxCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = MaterialTheme.shapes.medium,
                             colors = CardDefaults.cardColors(
                                 containerColor = if (isActive)
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
@@ -338,6 +313,7 @@ fun FeaturesScreenContent(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = profile.name,
+                                            modifier = Modifier.weight(1f, fill = false),
                                             style = MaterialTheme.typography.bodyLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
@@ -345,7 +321,7 @@ fun FeaturesScreenContent(
                                         if (profile.isPreset) {
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Surface(
-                                                shape = RoundedCornerShape(4.dp),
+                                                shape = MaterialTheme.shapes.extraSmall,
                                                 color = MaterialTheme.colorScheme.secondaryContainer
                                             ) {
                                                 Text(
@@ -359,7 +335,7 @@ fun FeaturesScreenContent(
                                         if (isActive) {
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Surface(
-                                                shape = RoundedCornerShape(4.dp),
+                                                shape = MaterialTheme.shapes.extraSmall,
                                                 color = MaterialTheme.colorScheme.primary
                                             ) {
                                                 Text(
@@ -411,11 +387,11 @@ fun FeaturesScreenContent(
                 }
             }
 
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
@@ -428,13 +404,12 @@ fun FeaturesScreenContent(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    ChoiceRow(modifier = Modifier.fillMaxWidth()) {
                         GamingModeLevel.entries.forEachIndexed { index, level ->
-                            SegmentedButton(
+                            Choice(
                                 selected = uiState.features.gamingMode == level,
                                 onClick = { viewModel.setGamingMode(level) },
-                                enabled = uiState.features.isSupported(TuningFeature.GAMING_MODE),
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = GamingModeLevel.entries.size)
+                                enabled = uiState.features.isSupported(TuningFeature.GAMING_MODE)
                             ) {
                                 Text(
                                     text = when (level) {
@@ -471,17 +446,37 @@ fun FeaturesScreenContent(
                 enabled = uiState.features.isSupported(TuningFeature.TOUCH_BOOST)
             )
 
+            PoxCard(
+                onClick = onOverclock,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Overclock", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Off until you switch it on; a reboot returns to stock",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                }
+            }
+            }
+            if (category == TuneCategory.HEALTH) {
             // 2. Phone Health & Silicon Table Calibration
             SectionHeader(
                 title = "Phone Health & Silicon Table Calibration",
                 subtitle = "Battery degradation adaptation, zero-brownout OPP guard & anti-freeze watchdog"
             )
 
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
@@ -511,13 +506,12 @@ fun FeaturesScreenContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    ChoiceRow(modifier = Modifier.fillMaxWidth()) {
                         HealthCalibrationMode.entries.forEachIndexed { index, mode ->
-                            SegmentedButton(
+                            Choice(
                                 selected = uiState.features.healthCalibrationMode == mode,
                                 onClick = { viewModel.setHealthCalibrationMode(mode) },
-                                enabled = uiState.features.isSupported(TuningFeature.PHONE_HEALTH_CALIBRATION) || uiState.features.isSupported(TuningFeature.GAMING_MODE),
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = HealthCalibrationMode.entries.size)
+                                enabled = uiState.features.isSupported(TuningFeature.PHONE_HEALTH_CALIBRATION) || uiState.features.isSupported(TuningFeature.GAMING_MODE)
                             ) {
                                 Text(
                                     text = when (mode) {
@@ -540,7 +534,7 @@ fun FeaturesScreenContent(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -564,11 +558,11 @@ fun FeaturesScreenContent(
                 enabled = uiState.features.isSupported(TuningFeature.PHONE_HEALTH_CALIBRATION) || uiState.features.isSupported(TuningFeature.GAMING_MODE)
             )
 
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
@@ -581,14 +575,13 @@ fun FeaturesScreenContent(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    ChoiceRow(modifier = Modifier.fillMaxWidth()) {
                         val levels = listOf("Normal", "Gaming", "Sensitive", "Ultra")
                         levels.forEachIndexed { index, name ->
-                            SegmentedButton(
+                            Choice(
                                 selected = uiState.features.touchSensitivity == index,
                                 onClick = { viewModel.setTouchSensitivity(index) },
-                                enabled = uiState.features.isSupported(TuningFeature.TOUCH_SENSITIVITY),
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = levels.size)
+                                enabled = uiState.features.isSupported(TuningFeature.TOUCH_SENSITIVITY)
                             ) {
                                 Text(name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             }
@@ -597,6 +590,8 @@ fun FeaturesScreenContent(
                 }
             }
 
+            }
+            if (category == TuneCategory.BATTERY) {
             // 2. Battery & Direct Bypass
             SectionHeader(
                 title = "Smart Battery & Bypass Charging",
@@ -617,11 +612,11 @@ fun FeaturesScreenContent(
                     mutableStateOf(uiState.features.chargeWatt.toString())
                 }
 
-                Card(
+                PoxCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                     )
@@ -641,7 +636,7 @@ fun FeaturesScreenContent(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = MaterialTheme.shapes.small,
                                 color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Text(
@@ -752,7 +747,7 @@ fun FeaturesScreenContent(
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -825,15 +820,17 @@ fun FeaturesScreenContent(
 
             UnsupportedReason(uiState.features.reasonFor(TuningFeature.THERMAL_GUARD))
 
+            }
+            if (category == TuneCategory.MEDIA) {
             // 3. Media & Camera Studio (begonia-specific MT6785 ISP & PMIC features)
             SectionHeader(
                 title = "Media & Camera Studio",
-                subtitle = "Hardware 4K60 unlock, Sony S-Log3 cinema profile & torch overdrive"
+                subtitle = "Sensor mode, display preview, and torch controls"
             )
 
                 FeatureSwitchCard(
                     title = "Camera 4K60 FPS Mode",
-                    description = "Unlocks 4K 60 frames-per-second recording pipeline (/proc/perfmgr/camera_4k60)",
+                    description = "Requests a 60 FPS mode from supported GW1 sensor drivers. Recording also depends on the ROM and encoder.",
                     isChecked = uiState.features.camera4k60Enabled,
                     onCheckedChange = { viewModel.toggleCamera4k60(it) },
                     icon = Icons.Default.Videocam,
@@ -841,8 +838,8 @@ fun FeaturesScreenContent(
                 )
 
                 FeatureSwitchCard(
-                    title = "Sony S-Log3 Cinema Flat",
-                    description = "Sony cinema logarithmic gamma curve for color grading in DaVinci Resolve (/proc/perfmgr/slog3)",
+                    title = "Cinema Display Preview",
+                    description = "Applies the cinema color preset to the display.",
                     isChecked = uiState.features.slog3Enabled,
                     onCheckedChange = { viewModel.toggleSlog3(it) },
                     icon = Icons.Default.Movie,
@@ -884,17 +881,19 @@ fun FeaturesScreenContent(
                     enabled = uiState.features.isSupported(TuningFeature.TORCH_BRIGHTNESS)
                 )
 
+            }
+            if (category == TuneCategory.NETWORK) {
             // 4. Network & Tethering
             SectionHeader(
                 title = "Network & Tethering",
                 subtitle = "High-speed TCP pacing & tethering hotspot uncap"
             )
 
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
@@ -915,13 +914,12 @@ fun FeaturesScreenContent(
                     val available = if (uiState.features.availableTcpCongestions.isNotEmpty()) {
                         uiState.features.availableTcpCongestions
                     } else listOf("bbr", "westwood", "cubic")
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    ChoiceRow(modifier = Modifier.fillMaxWidth()) {
                         available.take(4).forEachIndexed { index, algo ->
-                            SegmentedButton(
+                            Choice(
                                 selected = uiState.features.tcpCongestion.equals(algo, ignoreCase = true),
                                 onClick = { viewModel.setTcpCongestion(algo) },
-                                enabled = uiState.features.isSupported(TuningFeature.TCP_CONGESTION),
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = available.take(4).size)
+                                enabled = uiState.features.isSupported(TuningFeature.TCP_CONGESTION)
                             ) {
                                 Text(algo.uppercase(), style = MaterialTheme.typography.labelSmall)
                             }
@@ -939,6 +937,8 @@ fun FeaturesScreenContent(
                 enabled = uiState.features.isSupported(TuningFeature.TTL_64)
             )
 
+            }
+            if (category == TuneCategory.SCHEDULER) {
             // 5. Advanced Kernel Scheduler & BORE
             SectionHeader(
                 title = "Advanced Kernel Scheduler & BORE",
@@ -947,7 +947,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "BORE Burst Response Enhancer",
-                description = "Tracks task burst execution time across sleeps/yields, penalizing CPU-bound background hogs to guarantee zero frame drops on UI threads (kernel.sched_bore)",
+                description = "Uses task burst length when calculating scheduler priority.",
                 isChecked = uiState.features.schedBoreEnabled,
                 onCheckedChange = { viewModel.setSchedBore(it) },
                 icon = Icons.Default.Bolt,
@@ -978,11 +978,11 @@ fun FeaturesScreenContent(
                 enabled = uiState.features.isSupported(TuningFeature.BORE_SCHEDULER) || uiState.features.rootGranted
             )
 
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
@@ -1001,14 +1001,13 @@ fun FeaturesScreenContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    ChoiceRow(modifier = Modifier.fillMaxWidth()) {
                         val inheritOptions = listOf("None", "Parent", "Tree")
                         inheritOptions.forEachIndexed { index, name ->
-                            SegmentedButton(
+                            Choice(
                                 selected = uiState.features.schedBurstInheritType == index,
                                 onClick = { viewModel.setSchedBurstInheritType(index) },
-                                enabled = uiState.features.isSupported(TuningFeature.BORE_SCHEDULER) || uiState.features.rootGranted,
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = inheritOptions.size)
+                                enabled = uiState.features.isSupported(TuningFeature.BORE_SCHEDULER) || uiState.features.rootGranted
                             ) {
                                 Text(name, style = MaterialTheme.typography.labelSmall)
                             }
@@ -1053,6 +1052,8 @@ fun FeaturesScreenContent(
                 enabled = uiState.features.isSupported(TuningFeature.SCHED_CSTATE_AWARE)
             )
 
+            }
+            if (category == TuneCategory.MEMORY) {
             // 6. Memory & HyperOS xswapd Subsystem
             SectionHeader(
                 title = "Memory Management & xswapd",
@@ -1082,11 +1083,11 @@ fun FeaturesScreenContent(
 
                 UnsupportedReason(uiState.features.reasonFor(TuningFeature.XSWAPD))
 
-                Card(
+                PoxCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 5.dp),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer
                     )
@@ -1116,13 +1117,15 @@ fun FeaturesScreenContent(
                         FilledTonalButton(
                             onClick = { viewModel.triggerXswapdReclaim() },
                             enabled = uiState.features.isSupported(TuningFeature.XSWAPD),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = MaterialTheme.shapes.medium
                         ) {
                             Text("Reclaim")
                         }
                     }
                 }
 
+            }
+            if (category == TuneCategory.DISPLAY) {
             // 7. Display, Touch, Audio & Haptics
             SectionHeader(
                 title = "Display, Touch, Audio & Haptics",
@@ -1147,11 +1150,11 @@ fun FeaturesScreenContent(
                 enabled = uiState.features.isSupported(TuningFeature.TRUE_TONE)
             )
 
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
@@ -1164,14 +1167,13 @@ fun FeaturesScreenContent(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val profiles = listOf("Standard", "D65 Ref", "Vivid", "SLog3", "Custom")
+                    ChoiceRow(modifier = Modifier.fillMaxWidth()) {
+                        val profiles = listOf("Standard", "D65 Ref", "Vivid", "Cinema", "Custom")
                         profiles.forEachIndexed { index, name ->
-                            SegmentedButton(
+                            Choice(
                                 selected = uiState.features.colorMode == index,
                                 onClick = { viewModel.setColorMode(index) },
-                                enabled = uiState.features.isSupported(TuningFeature.COLOR_MODE),
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = profiles.size)
+                                enabled = uiState.features.isSupported(TuningFeature.COLOR_MODE)
                             ) {
                                 Text(name, style = MaterialTheme.typography.labelSmall)
                             }
@@ -1212,11 +1214,11 @@ fun FeaturesScreenContent(
                     uiState.customColorProfiles.forEach { profile ->
                         val isColorActive = uiState.features.colorMode == 4 &&
                             uiState.features.activeColorProfileId == profile.id
-                        Card(
+                        PoxCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 3.dp),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             colors = CardDefaults.cardColors(
                                 containerColor = if (isColorActive)
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
@@ -1235,6 +1237,7 @@ fun FeaturesScreenContent(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = profile.name,
+                                            modifier = Modifier.weight(1f, fill = false),
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface
@@ -1242,7 +1245,7 @@ fun FeaturesScreenContent(
                                         if (profile.isPreset) {
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Surface(
-                                                shape = RoundedCornerShape(4.dp),
+                                                shape = MaterialTheme.shapes.extraSmall,
                                                 color = MaterialTheme.colorScheme.secondaryContainer
                                             ) {
                                                 Text(
@@ -1290,11 +1293,11 @@ fun FeaturesScreenContent(
                 }
             }
 
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
@@ -1307,14 +1310,13 @@ fun FeaturesScreenContent(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    ChoiceRow(modifier = Modifier.fillMaxWidth()) {
                         val hbmLevels = listOf("Off", "L1 Boost", "L2 High", "L3 Peak")
                         hbmLevels.forEachIndexed { index, name ->
-                            SegmentedButton(
+                            Choice(
                                 selected = uiState.features.hbmMode == index,
                                 onClick = { viewModel.setHbmMode(index) },
-                                enabled = uiState.features.isSupported(TuningFeature.HBM_MODE),
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = hbmLevels.size)
+                                enabled = uiState.features.isSupported(TuningFeature.HBM_MODE)
                             ) {
                                 Text(name, style = MaterialTheme.typography.labelSmall)
                             }
@@ -1347,11 +1349,11 @@ fun FeaturesScreenContent(
                 enabled = uiState.features.isSupported(TuningFeature.MIC_GAIN)
             )
 
-            Card(
+            PoxCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 5.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
@@ -1369,7 +1371,7 @@ fun FeaturesScreenContent(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             val activeLabel = when (uiState.features.activeMicMode) {
@@ -1394,14 +1396,13 @@ fun FeaturesScreenContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
                     )
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    ChoiceRow(modifier = Modifier.fillMaxWidth()) {
                         val micOptions = listOf("Main", "Top", "Headset", "Dual")
                         micOptions.forEachIndexed { index, name ->
-                            SegmentedButton(
+                            Choice(
                                 selected = uiState.features.activeMicMode == index,
                                 onClick = { viewModel.setActiveMic(index) },
-                                enabled = uiState.features.isSupported(TuningFeature.ACTIVE_MIC),
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = micOptions.size)
+                                enabled = uiState.features.isSupported(TuningFeature.ACTIVE_MIC)
                             ) {
                                 Text(name, style = MaterialTheme.typography.labelSmall)
                             }
@@ -1412,7 +1413,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "Wakelock Blocker",
-                description = "Aggressive kernel wakelock filter preventing rogue apps from keeping CPU awake in deep sleep",
+                description = "Blocks a kernel-defined list of wake sources.",
                 isChecked = uiState.features.wakelockBlockerEnabled,
                 onCheckedChange = { viewModel.toggleWakelockBlocker(it) },
                 icon = Icons.Default.Bedtime,
@@ -1422,7 +1423,7 @@ fun FeaturesScreenContent(
             FeatureSliderCard(
                 title = "Hardware Vibrator Strength",
                 valueLabel = "${uiState.features.vibratorStrengthPercent}%",
-                description = "Unlocked 3.3V analog haptic motor voltage driving range",
+                description = "Selects the vibrator driver’s strength step.",
                 value = uiState.features.vibratorStrengthPercent.toFloat(),
                 valueRange = 0f..100f,
                 steps = 13,
@@ -1431,26 +1432,14 @@ fun FeaturesScreenContent(
                 enabled = uiState.features.isSupported(TuningFeature.VIBRATOR_STRENGTH)
             )
 
+            }
+            if (category == TuneCategory.STORAGE) {
             // 8. Storage & Filesystem
-            SectionHeader(
-                title = "Storage & Dynamic Fsync",
-                subtitle = "Micro-stutter elimination & UFS flash scheduler"
-            )
+            SectionHeader(title = "Storage & USB")
 
             FeatureSwitchCard(
-                title = "Dynamic Fsync",
-                description = "Disables synchronous flush when screen is on, flushing immediately when screen goes off",
-                isChecked = uiState.features.dynamicFsync,
-                onCheckedChange = { viewModel.toggleDynamicFsync(it) },
-                icon = Icons.Default.Storage,
-                enabled = uiState.features.isSupported(TuningFeature.DYNAMIC_FSYNC)
-            )
-
-            UnsupportedReason(uiState.features.reasonFor(TuningFeature.DYNAMIC_FSYNC))
-
-            FeatureSwitchCard(
-                title = "DriveDroid USB CD-ROM Emulation",
-                description = "Enables physical SCSI CD-ROM emulation on USB LUN0 to boot live ISO images on PCs via DriveDroid (/proc/perfmgr/usb_cdrom)",
+                title = "DriveDroid CD-ROM mode",
+                description = "New USB backing media opens as a read-only CD-ROM. Eject and reload the image to change its mode.",
                 isChecked = uiState.features.driveDroidCdrom,
                 onCheckedChange = { viewModel.toggleDriveDroidCdrom(it) },
                 icon = Icons.Default.Album,
@@ -1482,16 +1471,12 @@ fun FeaturesScreenContent(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.padding(horizontal = 16.dp)) {
+                ChoiceRow(modifier = Modifier.padding(horizontal = 16.dp)) {
                     uiState.features.availableSchedulers.forEachIndexed { index, scheduler ->
-                        SegmentedButton(
+                        Choice(
                             selected = uiState.features.ioScheduler == scheduler,
                             onClick = { viewModel.setIoScheduler(scheduler) },
-                            enabled = uiState.features.isSupported(TuningFeature.IO_SCHEDULER),
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = uiState.features.availableSchedulers.size
-                            )
+                            enabled = uiState.features.isSupported(TuningFeature.IO_SCHEDULER)
                         ) {
                             Text(scheduler, style = MaterialTheme.typography.labelSmall)
                         }
@@ -1509,16 +1494,12 @@ fun FeaturesScreenContent(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.padding(horizontal = 16.dp)) {
+                ChoiceRow(modifier = Modifier.padding(horizontal = 16.dp)) {
                     uiState.features.availableGovernors.forEachIndexed { index, governor ->
-                        SegmentedButton(
+                        Choice(
                             selected = uiState.features.cpuGovernor == governor,
                             onClick = { viewModel.setCpuGovernor(governor) },
-                            enabled = uiState.features.isSupported(TuningFeature.CPU_GOVERNOR),
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = uiState.features.availableGovernors.size
-                            )
+                            enabled = uiState.features.isSupported(TuningFeature.CPU_GOVERNOR)
                         ) {
                             Text(governor, style = MaterialTheme.typography.labelSmall)
                         }
@@ -1550,6 +1531,7 @@ fun FeaturesScreenContent(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+            }
         }
 
         if (showCreateKprofileDialog) {
@@ -1591,9 +1573,6 @@ private fun CreateKprofileDialog(
     var kpGpuBoost by remember { mutableStateOf(true) }
     var kpDramBoost by remember { mutableStateOf(false) }
     var kpRescueOpp by remember { mutableIntStateOf(0) }
-    var dynamicFsync by remember { mutableStateOf(true) }
-    var fastCharge by remember { mutableStateOf(true) }
-    var healthCalibration by remember { mutableStateOf(HealthCalibrationMode.AUTO_ADAPTIVE) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1621,12 +1600,11 @@ private fun CreateKprofileDialog(
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Text("Governor & Gaming Level", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                ChoiceRow(modifier = Modifier.fillMaxWidth()) {
                     GamingModeLevel.entries.forEachIndexed { index, level ->
-                        SegmentedButton(
+                        Choice(
                             selected = gamingMode == level,
-                            onClick = { gamingMode = level },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = GamingModeLevel.entries.size)
+                            onClick = { gamingMode = level }
                         ) {
                             Text(
                                 text = when (level) {
@@ -1647,11 +1625,11 @@ private fun CreateKprofileDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("240Hz Touch Gaming Mode", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = touchGameMode, onCheckedChange = { touchGameMode = it })
+                    PoxSwitch(checked = touchGameMode, onCheckedChange = { touchGameMode = it })
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Touch Sensitivity: $touchSensitivity", style = MaterialTheme.typography.bodySmall)
-                Slider(
+                PoxSlider(
                     value = touchSensitivity.toFloat(),
                     onValueChange = { touchSensitivity = it.toInt() },
                     valueRange = 0f..3f,
@@ -1664,17 +1642,17 @@ private fun CreateKprofileDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("BORE Scheduler", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = schedBore, onCheckedChange = { schedBore = it })
+                    PoxSwitch(checked = schedBore, onCheckedChange = { schedBore = it })
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Burst Penalty Scale: $schedBurstScale", style = MaterialTheme.typography.bodySmall)
-                Slider(
+                PoxSlider(
                     value = schedBurstScale.toFloat(),
                     onValueChange = { schedBurstScale = it.toInt() },
                     valueRange = 0f..4095f
                 )
                 Text("Burst Penalty Offset: $schedBurstOffset", style = MaterialTheme.typography.bodySmall)
-                Slider(
+                PoxSlider(
                     value = schedBurstOffset.toFloat(),
                     onValueChange = { schedBurstOffset = it.toInt() },
                     valueRange = 0f..63f,
@@ -1683,43 +1661,43 @@ private fun CreateKprofileDialog(
                 Spacer(modifier = Modifier.height(10.dp))
                 Text("Custom Kprofile Tunables (kp_mode 4)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Text("A55 ramp-up: ${kpUpLittleUs}us", style = MaterialTheme.typography.bodySmall)
-                Slider(
+                PoxSlider(
                     value = kpUpLittleUs.toFloat(),
                     onValueChange = { kpUpLittleUs = it.toInt() },
                     valueRange = 50f..5000f
                 )
                 Text("A55 ramp-down: ${kpDownLittleUs}us", style = MaterialTheme.typography.bodySmall)
-                Slider(
+                PoxSlider(
                     value = kpDownLittleUs.toFloat(),
                     onValueChange = { kpDownLittleUs = it.toInt() },
                     valueRange = 500f..100000f
                 )
                 Text("A76 ramp-up: ${kpUpBigUs}us", style = MaterialTheme.typography.bodySmall)
-                Slider(
+                PoxSlider(
                     value = kpUpBigUs.toFloat(),
                     onValueChange = { kpUpBigUs = it.toInt() },
                     valueRange = 50f..5000f
                 )
                 Text("A76 ramp-down: ${kpDownBigUs}us", style = MaterialTheme.typography.bodySmall)
-                Slider(
+                PoxSlider(
                     value = kpDownBigUs.toFloat(),
                     onValueChange = { kpDownBigUs = it.toInt() },
                     valueRange = 500f..100000f
                 )
                 Text("Top-App Boost: $kpTopAppBoost%", style = MaterialTheme.typography.bodySmall)
-                Slider(
+                PoxSlider(
                     value = kpTopAppBoost.toFloat(),
                     onValueChange = { kpTopAppBoost = it.toInt() },
                     valueRange = 0f..100f
                 )
                 Text("Foreground Boost: $kpFgBoost%", style = MaterialTheme.typography.bodySmall)
-                Slider(
+                PoxSlider(
                     value = kpFgBoost.toFloat(),
                     onValueChange = { kpFgBoost = it.toInt() },
                     valueRange = 0f..100f
                 )
                 Text("Peak Rescue OPP Ceiling: $kpRescueOpp (0=peak)", style = MaterialTheme.typography.bodySmall)
-                Slider(
+                PoxSlider(
                     value = kpRescueOpp.toFloat(),
                     onValueChange = { kpRescueOpp = it.toInt() },
                     valueRange = 0f..4f,
@@ -1731,7 +1709,7 @@ private fun CreateKprofileDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("GPU Gaming Boost", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = kpGpuBoost, onCheckedChange = { kpGpuBoost = it })
+                    PoxSwitch(checked = kpGpuBoost, onCheckedChange = { kpGpuBoost = it })
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1739,25 +1717,7 @@ private fun CreateKprofileDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Lock Max DRAM OPP", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = kpDramBoost, onCheckedChange = { kpDramBoost = it })
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Dynamic Fsync", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = dynamicFsync, onCheckedChange = { dynamicFsync = it })
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("3.0A Fast Charge", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = fastCharge, onCheckedChange = { fastCharge = it })
+                    PoxSwitch(checked = kpDramBoost, onCheckedChange = { kpDramBoost = it })
                 }
             }
         },
@@ -1784,9 +1744,7 @@ private fun CreateKprofileDialog(
                                 gpuBoost = kpGpuBoost,
                                 dramBoost = kpDramBoost,
                                 rescueOpp = kpRescueOpp,
-                                dynamicFsync = dynamicFsync,
-                                fastCharge = fastCharge,
-                                healthCalibration = healthCalibration
+                                dynamicFsync = false
                             )
                         )
                         onDismiss()
@@ -1841,7 +1799,7 @@ private fun CreateColorProfileDialog(
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Text("Saturation: $sat (LUT step 0-9)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Slider(
+                PoxSlider(
                     value = sat.toFloat(),
                     onValueChange = { sat = it.toInt() },
                     valueRange = 0f..9f,
@@ -1849,7 +1807,7 @@ private fun CreateColorProfileDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Contrast: $contrast (LUT step 0-9)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Slider(
+                PoxSlider(
                     value = contrast.toFloat(),
                     onValueChange = { contrast = it.toInt() },
                     valueRange = 0f..9f,
@@ -1857,7 +1815,7 @@ private fun CreateColorProfileDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Brightness: $brightness (LUT step 0-9)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Slider(
+                PoxSlider(
                     value = brightness.toFloat(),
                     onValueChange = { brightness = it.toInt() },
                     valueRange = 0f..9f,
@@ -1865,7 +1823,7 @@ private fun CreateColorProfileDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Saturation Adjustment (Tone Curve): $satAdj (0-18)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Slider(
+                PoxSlider(
                     value = satAdj.toFloat(),
                     onValueChange = { satAdj = it.toInt() },
                     valueRange = 0f..18f,

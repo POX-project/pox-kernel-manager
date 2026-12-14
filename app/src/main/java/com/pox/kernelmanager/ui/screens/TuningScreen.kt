@@ -1,6 +1,9 @@
 package com.pox.kernelmanager.ui.screens
 
-import androidx.compose.animation.Crossfade
+import com.pox.kernelmanager.ui.components.HeaderAction
+import androidx.compose.material.icons.filled.Speed
+import com.pox.kernelmanager.ui.components.fadeTopEdge
+import com.pox.kernelmanager.ui.theme.LocalNavInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -12,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -25,17 +29,14 @@ import com.pox.kernelmanager.data.model.EasyModePresets
 import com.pox.kernelmanager.data.model.EasyModeProfile
 import com.pox.kernelmanager.data.model.EasyModeTier
 import com.pox.kernelmanager.data.repo.TuningRepository
+import com.pox.kernelmanager.data.root.ShellUtils
 import com.pox.kernelmanager.ui.components.PoxTopAppBar
 import com.pox.kernelmanager.ui.components.SectionHeader
 import com.pox.kernelmanager.ui.theme.PoxCard
 import com.pox.kernelmanager.ui.viewmodel.FeaturesViewModel
 import kotlinx.coroutines.launch
 
-enum class TuningModeTab(val title: String) {
-    BRAINLESS("Brainless"),
-    EASY("Easy Mode"),
-    ADVANCED("Advanced Mode")
-}
+private enum class TuneTab(val title: String) { PROFILES("Profiles"), CONTROLS("Controls"), KERNEL("All settings") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,15 +45,14 @@ fun TuningScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val initialTab = remember {
-        when (TuningRepository.getActiveTuningMode()) {
-            "EASY" -> TuningModeTab.EASY
-            "ADVANCED" -> TuningModeTab.ADVANCED
-            else -> TuningModeTab.BRAINLESS
-        }
+    val savedMode = remember { TuningRepository.getActiveTuningMode() }
+    var tab by rememberSaveable {
+        mutableStateOf(if (savedMode == "ADVANCED") TuneTab.CONTROLS else TuneTab.PROFILES)
     }
-    var selectedTab by remember { mutableStateOf(initialTab) }
-    val scope = rememberCoroutineScope()
+    var byTier by rememberSaveable { mutableStateOf(savedMode == "EASY") }
+    var category by rememberSaveable { mutableStateOf(TuneCategory.PERFORMANCE) }
+    var showOverclock by remember { mutableStateOf(false) }
+    if (showOverclock) OverclockProfileDialog { showOverclock = false }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.feedbackMessage) {
@@ -62,85 +62,101 @@ fun TuningScreen(
         }
     }
 
+    // Profiles and Controls write through a root shell. Without one, only the
+    // settings the kernel offers the Manager can be changed.
+    val rooted by produceState<Boolean?>(null) { value = ShellUtils.isRootAvailable() }
+    val tabs = if (rooted == false) listOf(TuneTab.KERNEL) else TuneTab.entries
+    if (rooted == false) tab = TuneTab.KERNEL
+
     Scaffold(
         topBar = {
             PoxTopAppBar(
-                title = "Kernel Tuning"
+                title = "Tune",
+                onRefresh = { viewModel.refresh() },
+                start = HeaderAction(Icons.Default.Speed, "Overclock") { showOverclock = true }
             )
         },
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         contentWindowInsets = WindowInsets.statusBars,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = LocalNavInset.current)) },
         modifier = modifier
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            // Segmented Button Row: Brainless vs Easy vs Advanced
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+        Column(Modifier.fillMaxSize().padding(paddingValues)) {
+            if (rooted == false) {
+                Text(
+                    "No root: these are the settings your kernel lets the Manager change. " +
+                        "Quick controls are on Home.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            } else SingleChoiceSegmentedButtonRow(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    TuningModeTab.entries.forEachIndexed { index, tab ->
-                        SegmentedButton(
-                            selected = selectedTab == tab,
-                            onClick = {
-                                selectedTab = tab
-                                TuningRepository.setActiveTuningMode(tab.name)
-                                if (tab == TuningModeTab.ADVANCED) {
-                                    viewModel.refresh()
-                                }
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = TuningModeTab.entries.size),
-                            icon = {
-                                SegmentedButtonDefaults.Icon(active = selectedTab == tab) {
-                                    Icon(
-                                        imageVector = when (tab) {
-                                            TuningModeTab.BRAINLESS -> Icons.Default.Bolt
-                                            TuningModeTab.EASY -> Icons.Default.Tune
-                                            TuningModeTab.ADVANCED -> Icons.Default.Build
-                                        },
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                tabs.forEachIndexed { index, item ->
+                    SegmentedButton(
+                        selected = tab == item,
+                        onClick = {
+                            tab = item
+                            if (item == TuneTab.CONTROLS) {
+                                TuningRepository.setActiveTuningMode("ADVANCED")
+                                viewModel.refresh()
+                            } else if (item == TuneTab.PROFILES) {
+                                TuningRepository.setActiveTuningMode(if (byTier) "EASY" else "BRAINLESS")
                             }
-                        ) {
-                            Text(
-                                text = tab.title,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index, tabs.size)
+                    ,
+                        icon = {}
+                    ) { Text(item.title, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) }
+                }
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (tab == TuneTab.PROFILES) {
+                    listOf(false to "One tap", true to "By power tier").forEach { (value, label) ->
+                        FilterChip(
+                            selected = byTier == value,
+                            onClick = {
+                                byTier = value
+                                TuningRepository.setActiveTuningMode(if (value) "EASY" else "BRAINLESS")
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                } else if (tab == TuneTab.CONTROLS) {
+                    TuneCategory.entries.forEach { item ->
+                        FilterChip(
+                            selected = category == item,
+                            onClick = { category = item },
+                            label = { Text(item.label) }
+                        )
                     }
                 }
             }
 
-            Crossfade(
-                targetState = selectedTab,
-                label = "TuningModeCrossfade",
-                modifier = Modifier.fillMaxSize()
-            ) { tab ->
-                when (tab) {
-                    TuningModeTab.BRAINLESS -> BrainlessModeView(
-                        onApplyProfile = { profile ->
-                            viewModel.applyBrainlessProfile(profile)
-                        }
-                    )
-                    TuningModeTab.EASY -> EasyModeView(
-                        onApplyPreset = { preset ->
-                            viewModel.applyEasyPreset(preset)
-                        }
-                    )
-                    TuningModeTab.ADVANCED -> FeaturesScreenContent(viewModel = viewModel)
-                }
-            }
+            val bound = uiState.boundModeTitle.takeUnless { uiState.isAdvancedCustomized }.orEmpty()
+            // The tabs stay put, so what scrolls under them fades out there.
+            Box(Modifier.weight(1f).fadeTopEdge(20.dp)) { when {
+                tab == TuneTab.KERNEL -> TunablesView()
+                tab == TuneTab.CONTROLS -> FeaturesScreenContent(
+                    viewModel = viewModel,
+                    category = category,
+                    onOverclock = { showOverclock = true }
+                )
+                byTier -> EasyModeView(boundTitle = bound, onApplyPreset = viewModel::applyEasyPreset)
+                else -> BrainlessModeView(
+                    boundTitle = bound,
+                    applying = uiState.isLoading,
+                    onApplyProfile = viewModel::applyBrainlessProfile
+                )
+            } }
         }
     }
 }
@@ -148,6 +164,7 @@ fun TuningScreen(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun EasyModeView(
+    boundTitle: String,
     onApplyPreset: (com.pox.kernelmanager.data.model.EasyPresetConfig) -> Unit
 ) {
     var selectedTier by remember { mutableStateOf(TuningRepository.getActiveEasyTier()) }
@@ -155,21 +172,20 @@ private fun EasyModeView(
     val scrollState = rememberScrollState()
     val tierScrollState = rememberScrollState()
 
-    val learningStats = remember { AdaptiveLearningManager.getStats() }
+    val learningStats = remember { AdaptiveLearningManager.getPresetStats() }
     val currentConfig = remember(selectedTier, selectedProfile) {
         EasyModePresets.getPreset(selectedTier, selectedProfile)
     }
     val adaptedConfig = remember(selectedTier, selectedProfile, learningStats) {
         EasyModePresets.adaptPreset(currentConfig, learningStats)
     }
-    val isPresetActive = TuningRepository.getActiveTuningMode() == "EASY" &&
-        selectedTier == TuningRepository.getActiveEasyTier() &&
-        selectedProfile == TuningRepository.getActiveEasyProfile()
+    val isPresetActive = boundTitle == "Easy Mode • ${selectedTier.title} (${selectedProfile.title})"
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
+                .padding(bottom = LocalNavInset.current)
     ) {
         // Section: Tier Selector (Scrollable horizontally to prevent squishing)
         SectionHeader(
@@ -224,7 +240,7 @@ private fun EasyModeView(
                 val isSelected = selectedProfile == profile
                 Surface(
                     onClick = { selectedProfile = profile },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.weight(1f)
                 ) {
@@ -298,11 +314,11 @@ private fun EasyModeView(
                             )
                             if (isPresetActive) {
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = MaterialTheme.shapes.extraSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 ) {
                                     Text(
-                                        text = "ACTIVE & BOUND",
+                                        text = "LAST APPLIED",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = MaterialTheme.colorScheme.onPrimary,
@@ -310,9 +326,9 @@ private fun EasyModeView(
                                     )
                                 }
                             }
-                            if (adaptedConfig.isAdapted) {
+                            if (adaptedConfig.adaptationNotes.any { "BORE" in it }) {
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = MaterialTheme.shapes.extraSmall,
                                     color = MaterialTheme.colorScheme.tertiaryContainer
                                 ) {
                                     Text(
@@ -343,7 +359,7 @@ private fun EasyModeView(
                 ) {
                     currentConfig.summaryHighlights.forEach { highlight ->
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.surfaceContainerHighest
                         ) {
                             Text(
@@ -361,50 +377,30 @@ private fun EasyModeView(
 
                 // Detailed Specs
                 Text(
-                    text = "Configured Kernel Features:",
+                    text = "Preset changes",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                ConfigParamRow("Governor Mode", when (adaptedConfig.effectiveGamingMode) {
-                    -1 -> "Powersave Governor (-1)"
-                    1 -> "Gaming Mode Boost (1)"
-                    2 -> "Extreme Boost Max OPP (2)"
-                    else -> "Balanced Governor (0)"
-                })
-                ConfigParamRow("Kprofiles Tier", when (adaptedConfig.effectiveKprofileLevel) {
-                    1 -> "Battery Priority"
-                    2 -> "Balanced Daily"
-                    3 -> "Performance Peak"
+                ConfigParamRow("Performance mode", when (adaptedConfig.effectiveGamingMode) {
+                    -1 -> "Powersave"
+                    1 -> "Gaming"
+                    2 -> "Extreme"
                     else -> "Balanced"
                 })
                 ConfigParamRow(
-                    "Big Cluster Peak",
-                    if (adaptedConfig.effectiveOppCeilingKhz < currentConfig.baseOppCeilingKhz)
-                        "${adaptedConfig.effectiveOppCeilingKhz / 1000} MHz (Guarded)"
-                    else
-                        "${adaptedConfig.effectiveOppCeilingKhz / 1000} MHz Max"
+                    "BORE scheduler",
+                    if (adaptedConfig.effectiveSchedBoreEnabled) {
+                        "Scale ${adaptedConfig.effectiveBurstPenaltyScale} · Offset ${adaptedConfig.effectiveBurstPenaltyOffset}"
+                    } else "Off"
                 )
-                ConfigParamRow(
-                    "BORE Scheduler",
-                    "Scale: ${adaptedConfig.effectiveBurstPenaltyScale}, Offset: ${adaptedConfig.effectiveBurstPenaltyOffset}"
-                )
-                ConfigParamRow("Touch Sampling", if (adaptedConfig.effectiveTouchGameMode) "240Hz High Polling" else "Standard 120Hz")
-                ConfigParamRow(
-                    "Charge Wattage",
-                    if (adaptedConfig.effectiveChargeWatt < currentConfig.chargeWatt)
-                        "${adaptedConfig.effectiveChargeWatt}W (Thermal Scaled)"
-                    else
-                        "${adaptedConfig.effectiveChargeWatt}W Locked"
-                )
-                ConfigParamRow("Health Calibration", when (adaptedConfig.effectiveHealthCalibration) {
-                    2 -> "Performance Guard"
-                    3 -> "Longevity Mode"
-                    else -> "Auto-Adaptive"
-                })
+                ConfigParamRow("Touch boost", if (adaptedConfig.effectiveTouchGameMode) "On" else "Off")
+                ConfigParamRow("Touch sensitivity", adaptedConfig.effectiveTouchSensitivity.toString())
+                ConfigParamRow("Wake policy", if (adaptedConfig.effectiveWakelockBlocker) "Block selected wakelocks" else "Default")
+                ConfigParamRow("Display reference", if (adaptedConfig.effectiveTrueTone) "On" else "Off")
 
-                if (adaptedConfig.adaptationNotes.isNotEmpty()) {
+                if (adaptedConfig.adaptationNotes.any { "BORE" in it }) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                     Column(
@@ -412,7 +408,7 @@ private fun EasyModeView(
                             .fillMaxWidth()
                             .background(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = MaterialTheme.shapes.medium
                             )
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -434,7 +430,7 @@ private fun EasyModeView(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        adaptedConfig.adaptationNotes.forEach { note ->
+                        adaptedConfig.adaptationNotes.filter { "BORE" in it }.forEach { note ->
                             Text(
                                 text = note,
                                 style = MaterialTheme.typography.bodySmall,
@@ -451,7 +447,7 @@ private fun EasyModeView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = MaterialTheme.shapes.medium
                 ) {
                     Icon(
                         imageVector = if (isPresetActive) Icons.Default.CheckCircle else Icons.Default.Tune,
@@ -481,7 +477,7 @@ private fun EasyModeView(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(18.dp),
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
         ) {
             Row(
@@ -511,7 +507,7 @@ private fun EasyModeView(
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                     Text(
-                        text = "Presets adjust their operational OPP ceilings, charging wattages, and scheduler parameters continuously as your battery health, internal resistance (DCIR), and phone usage change over time.",
+                        text = "Presets apply the listed scheduler, touch, display, and wake settings. Supported controls vary by kernel and ROM.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                     )
@@ -525,20 +521,22 @@ private fun EasyModeView(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BrainlessModeView(
+    boundTitle: String,
+    applying: Boolean,
     onApplyProfile: (BrainlessProfile) -> Unit
 ) {
-    var activeProfile by remember { mutableStateOf(TuningRepository.getActiveBrainlessProfile()) }
-    val learningStats = remember { AdaptiveLearningManager.getStats() }
+    val learningStats = remember { AdaptiveLearningManager.getPresetStats() }
     val scrollState = rememberScrollState()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
+                .padding(bottom = LocalNavInset.current)
     ) {
         SectionHeader(
             title = "Brainless Profiles",
-            subtitle = "Zero effort. One-tap tuning continuously personalized to your silicon."
+            subtitle = "One-tap scheduler, touch, and display presets."
         )
 
         Column(
@@ -548,17 +546,15 @@ private fun BrainlessModeView(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             BrainlessProfile.entries.forEach { profile ->
-                val isActive = TuningRepository.getActiveTuningMode() == "BRAINLESS" && activeProfile == profile
+                val isActive = boundTitle == "Brainless • ${profile.title}"
                 val baseConfig = remember(profile) { BrainlessPresets.getPreset(profile) }
                 val adaptedConfig = remember(profile, learningStats) {
                     BrainlessPresets.adaptPreset(baseConfig, learningStats)
                 }
 
                 PoxCard(
-                    onClick = {
-                        activeProfile = profile
-                        onApplyProfile(profile)
-                    },
+                    onClick = { onApplyProfile(profile) },
+                    enabled = !applying,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -606,11 +602,11 @@ private fun BrainlessModeView(
                                     )
                                     if (isActive) {
                                         Surface(
-                                            shape = RoundedCornerShape(6.dp),
+                                            shape = MaterialTheme.shapes.extraSmall,
                                             color = MaterialTheme.colorScheme.primary
                                         ) {
                                             Text(
-                                                text = "ACTIVE & BOUND",
+                                                text = "LAST APPLIED",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = MaterialTheme.colorScheme.onPrimary,
@@ -628,10 +624,8 @@ private fun BrainlessModeView(
 
                             RadioButton(
                                 selected = isActive,
-                                onClick = {
-                                    activeProfile = profile
-                                    onApplyProfile(profile)
-                                }
+                                onClick = { onApplyProfile(profile) },
+                                enabled = !applying
                             )
                         }
 
@@ -647,9 +641,17 @@ private fun BrainlessModeView(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            baseConfig.highlights.forEach { tag ->
+                            listOf(
+                                when (adaptedConfig.effectiveGamingMode) {
+                                    -1 -> "Powersave"
+                                    1 -> "Gaming"
+                                    2 -> "Extreme"
+                                    else -> "Balanced"
+                                },
+                                if (adaptedConfig.effectiveTouchGameMode) "Touch boost on" else "Touch boost off"
+                            ).forEach { tag ->
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = MaterialTheme.shapes.small,
                                     color = MaterialTheme.colorScheme.surfaceContainerHighest
                                 ) {
                                     Text(
@@ -663,7 +665,7 @@ private fun BrainlessModeView(
                             }
                         }
 
-                        if (adaptedConfig.isAdapted) {
+                        if (adaptedConfig.adaptationNotes.any { "BORE" in it }) {
                             HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -676,7 +678,7 @@ private fun BrainlessModeView(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = adaptedConfig.adaptationNotes.firstOrNull() ?: "Tuned by Silicon Calibration",
+                                    text = adaptedConfig.adaptationNotes.firstOrNull { "BORE" in it }.orEmpty(),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary,
@@ -697,7 +699,7 @@ private fun BrainlessModeView(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(18.dp),
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
         ) {
             Row(
