@@ -18,14 +18,14 @@ jobs:
     name: Compile (debug)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       # ubuntu-latest images no longer ship a usable Android SDK, and
       # android-actions/setup-android has been unreliable, so provision the
@@ -36,7 +36,7 @@ jobs:
           sdk_root="$RUNNER_TEMP/android-sdk"
           mkdir -p "$sdk_root/cmdline-tools"
           curl -fsSL -o "$RUNNER_TEMP/cmdline-tools.zip" \
-            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip
           unzip -q "$RUNNER_TEMP/cmdline-tools.zip" -d "$sdk_root/cmdline-tools"
           mv "$sdk_root/cmdline-tools/cmdline-tools" "$sdk_root/cmdline-tools/latest"
           echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
@@ -45,7 +45,7 @@ jobs:
           # $GITHUB_PATH only affects later steps, so call sdkmanager by full path here.
           sdkmanager_bin="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager_bin" --licenses > /dev/null 2>&1 || true
-          "$sdkmanager_bin" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$sdkmanager_bin" --install "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
 
       - name: Unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace
@@ -54,7 +54,7 @@ jobs:
         run: ./gradlew --no-daemon :app:assembleDebug --stacktrace
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: app-debug
           path: app/build/outputs/apk/debug/*.apk
@@ -68,14 +68,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       - name: Install Android SDK
         run: |
@@ -83,7 +83,7 @@ jobs:
           sdk_root="$RUNNER_TEMP/android-sdk"
           mkdir -p "$sdk_root/cmdline-tools"
           curl -fsSL -o "$RUNNER_TEMP/cmdline-tools.zip" \
-            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip
           unzip -q "$RUNNER_TEMP/cmdline-tools.zip" -d "$sdk_root/cmdline-tools"
           mv "$sdk_root/cmdline-tools/cmdline-tools" "$sdk_root/cmdline-tools/latest"
           echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
@@ -92,7 +92,7 @@ jobs:
           # $GITHUB_PATH only affects later steps, so call sdkmanager by full path here.
           sdkmanager_bin="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager_bin" --licenses > /dev/null 2>&1 || true
-          "$sdkmanager_bin" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$sdkmanager_bin" --install "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
 
       # Fall back to the shared debug keystore when no release key is configured,
       # so a tag never produces an unsignable build.
