@@ -1,6 +1,7 @@
 package com.pox.kernelmanager.ui.screens
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.pox.kernelmanager.ui.components.StorageHealthCard
 import com.pox.kernelmanager.ui.components.springPress
 import com.pox.kernelmanager.ui.components.segmentColors
 import com.pox.kernelmanager.ui.components.segmentShape
@@ -165,6 +166,7 @@ fun DashboardScreen(
                 }
             }
 
+            StorageHealthCard()
             if (spec.showBattery) {
                 SectionHeader(title = "Battery")
                 ChargingDetailCard(

@@ -45,6 +45,7 @@ import java.util.Locale
 fun SettingsScreen(
     onNavigateToAppearance: () -> Unit,
     onNavigateToCalibration: () -> Unit,
+    onNavigateToAppRules: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -79,6 +80,12 @@ fun SettingsScreen(
             )
 
             SectionHeader(title = "Tuning")
+            NavigationRow(
+                icon = Icons.Default.Apps,
+                title = "App rules and sensors",
+                subtitle = "Settings per app, camera and microphone blocks",
+                onClick = onNavigateToAppRules
+            )
             var restoreOnBoot by remember { mutableStateOf(TuningRepository.shouldRestoreProfileOnBoot()) }
             FeatureSwitchCard(
                 title = "Reapply saved profile on boot",

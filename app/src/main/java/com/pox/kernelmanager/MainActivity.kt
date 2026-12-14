@@ -57,7 +57,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.pox.kernelmanager.data.repo.AppRulesRepository
+import kotlinx.coroutines.launch
+import com.pox.kernelmanager.ui.screens.AppRulesScreen
 import com.pox.kernelmanager.ui.screens.AppearanceScreen
 import com.pox.kernelmanager.ui.screens.CalibrationScreen
 import com.pox.kernelmanager.ui.screens.DashboardScreen
@@ -71,7 +75,7 @@ import com.pox.kernelmanager.ui.viewmodel.DiagnosticsViewModel
 import com.pox.kernelmanager.ui.viewmodel.FeaturesViewModel
 import com.pox.kernelmanager.ui.viewmodel.UpdaterViewModel
 
-private enum class Page { HOME, TUNE, KERNEL, SETTINGS, APPEARANCE, CALIBRATION, DIAGNOSTICS }
+private enum class Page { HOME, TUNE, KERNEL, SETTINGS, APPEARANCE, CALIBRATION, DIAGNOSTICS, APPS }
 
 private data class Tab(val page: Page, val title: String, val icon: ImageVector)
 
@@ -84,7 +88,7 @@ private val tabs = listOf(
 
 /** The tab a sub-page belongs to. */
 private fun parentOf(page: Page) = when (page) {
-    Page.APPEARANCE, Page.CALIBRATION -> Page.SETTINGS
+    Page.APPEARANCE, Page.CALIBRATION, Page.APPS -> Page.SETTINGS
     Page.DIAGNOSTICS -> Page.KERNEL
     else -> page
 }
@@ -101,6 +105,18 @@ class MainActivity : ComponentActivity() {
                 MainContent()
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The rules service hears nothing about this app, so say it here.
+        AppRulesRepository.ownScreenShowing = true
+        lifecycleScope.launch { AppRulesRepository.leave() }
+    }
+
+    override fun onPause() {
+        AppRulesRepository.ownScreenShowing = false
+        super.onPause()
     }
 
     /**
@@ -186,8 +202,10 @@ fun MainContent() {
                     )
                     Page.SETTINGS -> SettingsScreen(
                         onNavigateToAppearance = { page = Page.APPEARANCE },
-                        onNavigateToCalibration = { page = Page.CALIBRATION }
+                        onNavigateToCalibration = { page = Page.CALIBRATION },
+                        onNavigateToAppRules = { page = Page.APPS }
                     )
+                    Page.APPS -> AppRulesScreen(onBack = { page = Page.SETTINGS })
                     Page.APPEARANCE -> AppearanceScreen(onBack = { page = Page.SETTINGS })
                     Page.CALIBRATION -> CalibrationScreen(onBack = { page = Page.SETTINGS })
                     Page.DIAGNOSTICS -> DiagnosticsScreen(
