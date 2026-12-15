@@ -18,7 +18,6 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
-import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
@@ -310,52 +309,26 @@ object KernelUpdateRepository {
         downloadUrl: String,
         destinationFile: File
     ): Flow<DownloadProgress> = flow {
-        val request = Request.Builder()
-            .url(downloadUrl)
-            .header("User-Agent", "PoxKernelManager-Android")
-            .build()
+        var lastEmitTime = System.currentTimeMillis()
+        var bytesAtLastEmit = -1L
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception("Download failed with HTTP ${response.code}")
-            val body = response.body ?: throw Exception("Empty download body")
-            val totalBytes = body.contentLength()
-            var downloadedBytes = 0L
-
-            destinationFile.parentFile?.mkdirs()
-            val inputStream = body.byteStream()
-            val outputStream = FileOutputStream(destinationFile)
-
-            val buffer = ByteArray(8192)
-            var bytesRead: Int
-            var lastEmitTime = System.currentTimeMillis()
-            var bytesSinceLastEmit = 0L
-
-            while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                outputStream.write(buffer, 0, bytesRead)
-                downloadedBytes += bytesRead
-                bytesSinceLastEmit += bytesRead
-
-                val now = System.currentTimeMillis()
-                if (now - lastEmitTime >= 300 || downloadedBytes == totalBytes) {
-                    val durationSec = (now - lastEmitTime) / 1000f
-                    val speedKbps = if (durationSec > 0) (bytesSinceLastEmit / 1024f) / durationSec else 0f
-                    val percent = if (totalBytes > 0) ((downloadedBytes * 100) / totalBytes).toInt() else 0
-
-                    emit(
-                        DownloadProgress(
-                            percent = percent,
-                            downloadedMb = downloadedBytes / (1024f * 1024f),
-                            totalMb = totalBytes / (1024f * 1024f),
-                            speedKbps = speedKbps
-                        )
+        downloadResumable(client, downloadUrl, destinationFile) { done, total ->
+            val now = System.currentTimeMillis()
+            if (bytesAtLastEmit < 0) bytesAtLastEmit = done
+            if (now - lastEmitTime >= 300 || done == total) {
+                val durationSec = (now - lastEmitTime) / 1000f
+                val speedKbps = if (durationSec > 0) ((done - bytesAtLastEmit) / 1024f) / durationSec else 0f
+                emit(
+                    DownloadProgress(
+                        percent = if (total > 0) ((done * 100) / total).toInt() else 0,
+                        downloadedMb = done / (1024f * 1024f),
+                        totalMb = total / (1024f * 1024f),
+                        speedKbps = speedKbps.coerceAtLeast(0f)
                     )
-                    lastEmitTime = now
-                    bytesSinceLastEmit = 0L
-                }
+                )
+                lastEmitTime = now
+                bytesAtLastEmit = done
             }
-            outputStream.flush()
-            outputStream.close()
-            inputStream.close()
         }
     }.flowOn(Dispatchers.IO)
 
