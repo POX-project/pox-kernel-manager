@@ -425,12 +425,17 @@ object KernelUpdateRepository {
                 }
             }
 
-            // Check if there is an inner zip (e.g. actions artifact container)
-            val innerZipCheck = ShellUtils.runCommand("ls /data/local/tmp/pox_flasher/ak3/*.zip 2>/dev/null | head -n 1")
-            val innerZip = innerZipCheck.output.firstOrNull()?.trim()
-            if (!innerZip.isNullOrEmpty() && innerZip.endsWith(".zip")) {
-                send(FlashProgressEvent("Unpacking Nested Artifact", "Unpacking inner artifact $innerZip..."))
-                ShellUtils.runCommand("unzip -o '$innerZip' -d /data/local/tmp/pox_flasher/ak3/")
+            // An Actions artifact wraps the flashable zip in another zip. A package that already
+            // has an installer is not a wrapper: the root manager APK inside it is also a zip.
+            val hasInstaller = ShellUtils.runCommand("test -f /data/local/tmp/pox_flasher/ak3/META-INF/com/google/android/update-binary").isSuccess
+            if (!hasInstaller) {
+                val innerZip = ShellUtils.runCommand("ls /data/local/tmp/pox_flasher/ak3/*.zip 2>/dev/null | head -n 1")
+                    .output.firstOrNull()?.trim()
+                if (!innerZip.isNullOrEmpty()) {
+                    send(FlashProgressEvent("Unpacking Nested Artifact", "Unpacking inner artifact $innerZip..."))
+                    ShellUtils.runCommand("mv '$innerZip' '$stageZip' && rm -rf /data/local/tmp/pox_flasher/ak3/*")
+                    ShellUtils.runCommand("unzip -o '$stageZip' -d /data/local/tmp/pox_flasher/ak3/")
+                }
             }
 
             ShellUtils.runCommand("chmod -R 755 /data/local/tmp/pox_flasher/ak3")
