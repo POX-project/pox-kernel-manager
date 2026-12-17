@@ -185,6 +185,10 @@ fun setZramSizeMb(sizeMb: Long) = apply { TuningRepository.setZramSizeMb(sizeMb)
 
     fun setPdMaxWatt(watt: Int) = apply { TuningRepository.setPdMaxWatt(watt) }
 
+    fun setChargeMode(mode: Int) = apply { TuningRepository.setChargeMode(mode) }
+
+    fun setFixedCurrents(aicrMa: Int, ichgMa: Int) = apply { TuningRepository.setFixedCurrents(aicrMa, ichgMa) }
+
     fun toggleBypassCharging(enable: Boolean) = apply { TuningRepository.setBypassCharging(enable) }
 
     fun setChargeLimit(limitPercent: Int) = apply { TuningRepository.setChargeLimit(limitPercent) }
