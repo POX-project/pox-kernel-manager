@@ -117,6 +117,9 @@ object KernelNodes {
     const val CHARGE_WATT_PROC = "/proc/perfmgr/charge_watt"
     const val PD_MIN_WATT_PROC = "/proc/perfmgr/pd_min_watt"
     const val PD_MAX_WATT_PROC = "/proc/perfmgr/pd_max_watt"
+    const val CHARGE_MODE_PROC = "/proc/perfmgr/charge_mode"
+    const val FIXED_AICR_MA_PROC = "/proc/perfmgr/fixed_aicr_ma"
+    const val FIXED_ICHG_MA_PROC = "/proc/perfmgr/fixed_ichg_ma"
     const val BATTERY_BYPASS_PROC = "/proc/perfmgr/battery_bypass"
     const val BATTERY_BYPASS_SYS = "/sys/kernel/battery_protection/bypass_mode"
 
@@ -267,6 +270,9 @@ object KernelNodes {
         CHARGE_WATT_PROC,
         PD_MIN_WATT_PROC,
         PD_MAX_WATT_PROC,
+        CHARGE_MODE_PROC,
+        FIXED_AICR_MA_PROC,
+        FIXED_ICHG_MA_PROC,
         BATTERY_BYPASS_PROC,
         BATTERY_BYPASS_SYS,
         BATTERY_LIMIT_PROC,

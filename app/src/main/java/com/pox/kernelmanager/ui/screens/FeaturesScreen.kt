@@ -704,6 +704,99 @@ fun FeaturesScreenContent(
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                         Text(
+                            text = "Charging Mode",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(0 to "Auto (W)", 1 to "Fixed (mA)", 2 to "PD (W)").forEach { (m, name) ->
+                                FilterChip(
+                                    selected = uiState.features.chargeMode == m,
+                                    onClick = { viewModel.setChargeMode(m) },
+                                    label = { Text(name, style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
+                        }
+                        Text(
+                            text = when (uiState.features.chargeMode) {
+                                1 -> "Fixed: you set the exact input and battery current in mA. It replaces every built-in guess and is not tied to adapter voltage."
+                                2 -> "PD: asks a USB-PD charger for a profile between Min and Max watts, and draws up to the Max."
+                                else -> "Auto: targets the wattage above using whatever the adapter offers."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        if (uiState.features.chargeMode == 1) {
+                            var aicrText by remember(uiState.features.fixedAicrMa) { mutableStateOf(uiState.features.fixedAicrMa.toString()) }
+                            var ichgText by remember(uiState.features.fixedIchgMa) { mutableStateOf(uiState.features.fixedIchgMa.toString()) }
+                            OutlinedTextField(
+                                value = aicrText,
+                                onValueChange = { aicrText = it.filter { c -> c.isDigit() }.take(4) },
+                                label = { Text("Input current from charger (500 - 3000 mA)") },
+                                suffix = { Text("mA") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = ichgText,
+                                onValueChange = { ichgText = it.filter { c -> c.isDigit() }.take(4) },
+                                label = { Text("Battery charge current (500 - 4200 mA)") },
+                                suffix = { Text("mA") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Button(
+                                onClick = {
+                                    viewModel.setFixedCurrents(
+                                        aicrText.toIntOrNull() ?: uiState.features.fixedAicrMa,
+                                        ichgText.toIntOrNull() ?: uiState.features.fixedIchgMa
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Apply fixed values") }
+                        }
+
+                        if (uiState.features.chargeMode == 2) {
+                            var pdMinText by remember(uiState.features.pdMinWatt) { mutableStateOf(uiState.features.pdMinWatt.toString()) }
+                            var pdMaxText by remember(uiState.features.pdMaxWatt) { mutableStateOf(uiState.features.pdMaxWatt.toString()) }
+                            OutlinedTextField(
+                                value = pdMinText,
+                                onValueChange = { pdMinText = it.filter { c -> c.isDigit() }.take(2) },
+                                label = { Text("PD minimum (5 - 18 W)") },
+                                suffix = { Text("W") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = pdMaxText,
+                                onValueChange = { pdMaxText = it.filter { c -> c.isDigit() }.take(2) },
+                                label = { Text("PD maximum (5 - 18 W)") },
+                                suffix = { Text("W") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Button(
+                                onClick = {
+                                    val mx = (pdMaxText.toIntOrNull() ?: uiState.features.pdMaxWatt)
+                                    val mn = (pdMinText.toIntOrNull() ?: uiState.features.pdMinWatt)
+                                    viewModel.setPdMaxWatt(mx)
+                                    viewModel.setPdMinWatt(mn)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Apply PD limits") }
+                        }
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                        Text(
                             text = "USB-PD Negotiation Limits",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold

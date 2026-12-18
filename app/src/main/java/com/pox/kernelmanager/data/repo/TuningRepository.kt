@@ -163,6 +163,7 @@ object TuningRepository {
                 KernelNodes.SCHED_BURST_PENALTY_SCALE, KernelNodes.SCHED_BURST_PENALTY_OFFSET, KernelNodes.SCHED_BURST_INHERIT_TYPE,
                 KernelNodes.TOUCH_GAME_MODE_PROC, KernelNodes.USRTCH, KernelNodes.TOUCH_SENSITIVITY_PROC,
                 KernelNodes.FAST_CHARGE_PROC, KernelNodes.CHARGE_WATT_PROC, KernelNodes.PD_MIN_WATT_PROC, KernelNodes.PD_MAX_WATT_PROC,
+                KernelNodes.CHARGE_MODE_PROC, KernelNodes.FIXED_AICR_MA_PROC, KernelNodes.FIXED_ICHG_MA_PROC,
                 KernelNodes.BATTERY_BYPASS_PROC, KernelNodes.BATTERY_BYPASS_SYS,
                 KernelNodes.BATTERY_LIMIT_PROC, KernelNodes.BATTERY_LIMIT_SYS,
                 KernelNodes.THERMAL_GUARD_SYS, KernelNodes.TEMP_LIMIT_SYS,
@@ -318,8 +319,15 @@ object TuningRepository {
 
         val pdMaxWatt = poxConfig["pd_max_watt"]?.toIntOrNull() ?: if (isRoot) {
             node(KernelNodes.PD_MAX_WATT_PROC)?.toIntOrNull()
-                ?: prefs.getInt("pd_max_watt", 90)
-        } else prefs.getInt("pd_max_watt", 90)
+                ?: prefs.getInt("pd_max_watt", 18)
+        } else prefs.getInt("pd_max_watt", 18)
+
+        val chargeMode = (if (isRoot) node(KernelNodes.CHARGE_MODE_PROC)?.toIntOrNull() else null)
+            ?: prefs.getInt("charge_mode", 0)
+        val fixedAicrMa = (if (isRoot) node(KernelNodes.FIXED_AICR_MA_PROC)?.toIntOrNull() else null)
+            ?: prefs.getInt("fixed_aicr_ma", 2000)
+        val fixedIchgMa = (if (isRoot) node(KernelNodes.FIXED_ICHG_MA_PROC)?.toIntOrNull() else null)
+            ?: prefs.getInt("fixed_ichg_ma", 3000)
 
         val bypass = poxConfig["battery_bypass"]?.let { it != "0" }
             ?: if (isRoot && isSupported(TuningFeature.BYPASS_CHARGING)) {
@@ -530,6 +538,9 @@ object TuningRepository {
             chargeWatt = chargeWatt,
             pdMinWatt = pdMinWatt,
             pdMaxWatt = pdMaxWatt,
+            chargeMode = chargeMode,
+            fixedAicrMa = fixedAicrMa,
+            fixedIchgMa = fixedIchgMa,
             bypassCharging = bypass,
             chargeLimitPercent = chargeLimit,
             thermalGuardEnabled = thermalGuard,
@@ -891,6 +902,26 @@ object TuningRepository {
         applyKernelWrites(
             successLabel = "USB-PD maximum negotiation power set to ${clamped}W",
             KernelNodes.PD_MAX_WATT_PROC to clamped.toString()
+        )
+    }
+
+    suspend fun setChargeMode(mode: Int): TuningApplyResult = withContext(Dispatchers.IO) {
+        val m = mode.coerceIn(0, 2)
+        prefs.edit().putInt("charge_mode", m).apply()
+        if (!ShellUtils.isRootAvailable()) return@withContext notApplied("Charge mode")
+        val label = when (m) { 1 -> "Fixed current mode"; 2 -> "USB-PD mode"; else -> "Auto (watt target) mode" }
+        applyKernelWrites(successLabel = label, KernelNodes.CHARGE_MODE_PROC to m.toString())
+    }
+
+    suspend fun setFixedCurrents(aicrMa: Int, ichgMa: Int): TuningApplyResult = withContext(Dispatchers.IO) {
+        val a = aicrMa.coerceIn(500, 3000)
+        val c = ichgMa.coerceIn(500, 4200)
+        prefs.edit().putInt("fixed_aicr_ma", a).putInt("fixed_ichg_ma", c).apply()
+        if (!ShellUtils.isRootAvailable()) return@withContext notApplied("Fixed current")
+        applyKernelWrites(
+            successLabel = "Fixed charging: input ${a}mA, battery ${c}mA",
+            KernelNodes.FIXED_AICR_MA_PROC to a.toString(),
+            KernelNodes.FIXED_ICHG_MA_PROC to c.toString()
         )
     }
 
