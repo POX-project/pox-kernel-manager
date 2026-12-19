@@ -9,8 +9,8 @@ package com.pox.kernelmanager.data.model
  * node exists on the running kernel.
  */
 enum class TunableGroup(val label: String) {
-    MEMORY("Memory"), SCHEDULER("Scheduler"), CPU("CPU"), GPU("GPU & frames"),
-    NETWORK("Network"), STORAGE("Storage"), FILES("Files"), SYSTEM("System")
+    MEMORY("Memory"), SCHEDULER("Processor"), CPU("CPU speed"), GPU("Graphics"),
+    NETWORK("Internet"), STORAGE("Storage"), FILES("Files"), SYSTEM("System")
 }
 
 sealed interface Control {

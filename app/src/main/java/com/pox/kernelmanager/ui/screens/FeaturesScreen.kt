@@ -1581,7 +1581,6 @@ private fun CreateKprofileDialog(
     onSave: (CustomKprofile) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
-    var desc by remember { mutableStateOf("") }
     var gamingMode by remember { mutableStateOf(GamingModeLevel.BALANCED) }
     var touchGameMode by remember { mutableStateOf(false) }
     var touchSensitivity by remember { mutableIntStateOf(0) }
@@ -1598,10 +1597,11 @@ private fun CreateKprofileDialog(
     var kpGpuBoost by remember { mutableStateOf(true) }
     var kpDramBoost by remember { mutableStateOf(false) }
     var kpRescueOpp by remember { mutableIntStateOf(0) }
+    var showExpertKp by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create Custom Kprofile", fontWeight = FontWeight.Bold) },
+        title = { Text("Make your own profile", fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier
@@ -1615,16 +1615,12 @@ private fun CreateKprofileDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = desc,
-                    onValueChange = { desc = it },
-                    label = { Text("Description (Optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
                 Spacer(modifier = Modifier.height(14.dp))
-                Text("Governor & Gaming Level", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Power mood", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(6.dp))
+                    InfoButton(OptionInfoCatalog.forFeature("GAMING_MODE"))
+                }
                 ChoiceRow(modifier = Modifier.fillMaxWidth()) {
                     GamingModeLevel.entries.forEachIndexed { index, level ->
                         Choice(
@@ -1649,11 +1645,11 @@ private fun CreateKprofileDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("240Hz Touch Gaming Mode", style = MaterialTheme.typography.bodyMedium)
+                    Text("Fast finger (touch boost)", style = MaterialTheme.typography.bodyMedium)
                     PoxSwitch(checked = touchGameMode, onCheckedChange = { touchGameMode = it })
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Text("Touch Sensitivity: $touchSensitivity", style = MaterialTheme.typography.bodySmall)
+                Text("Finger feel: $touchSensitivity", style = MaterialTheme.typography.bodySmall)
                 PoxSlider(
                     value = touchSensitivity.toFloat(),
                     onValueChange = { touchSensitivity = it.toInt() },
@@ -1666,9 +1662,13 @@ private fun CreateKprofileDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("BORE Scheduler", style = MaterialTheme.typography.bodyMedium)
+                    Text("Fair line-up (BORE)", style = MaterialTheme.typography.bodyMedium)
                     PoxSwitch(checked = schedBore, onCheckedChange = { schedBore = it })
                 }
+                TextButton(onClick = { showExpertKp = !showExpertKp }) {
+                    Text(if (showExpertKp) "Hide expert settings" else "Show expert settings")
+                }
+                if (showExpertKp) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Burst Penalty Scale: $schedBurstScale", style = MaterialTheme.typography.bodySmall)
                 PoxSlider(
@@ -1684,7 +1684,7 @@ private fun CreateKprofileDialog(
                     steps = 14
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                Text("Custom Kprofile Tunables (kp_mode 4)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text("Expert tunables", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Text("A55 ramp-up: ${kpUpLittleUs}us", style = MaterialTheme.typography.bodySmall)
                 PoxSlider(
                     value = kpUpLittleUs.toFloat(),
@@ -1744,6 +1744,7 @@ private fun CreateKprofileDialog(
                     Text("Lock Max DRAM OPP", style = MaterialTheme.typography.bodyMedium)
                     PoxSwitch(checked = kpDramBoost, onCheckedChange = { kpDramBoost = it })
                 }
+                }
             }
         },
         confirmButton = {
@@ -1753,7 +1754,7 @@ private fun CreateKprofileDialog(
                         onSave(
                             CustomKprofile(
                                 name = name.trim(),
-                                description = desc.trim(),
+                                description = "",
                                 gamingMode = gamingMode,
                                 touchGameMode = touchGameMode,
                                 touchSensitivity = touchSensitivity,

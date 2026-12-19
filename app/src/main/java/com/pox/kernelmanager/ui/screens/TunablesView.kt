@@ -41,12 +41,43 @@ import com.pox.kernelmanager.ui.theme.PoxCard
 import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
 
+/**
+ * Settings that are useful to kernel developers but confusing or risky for
+ * normal use. They stay available (the kernel still exposes them) but are
+ * folded away until "Show expert settings" is switched on, or a search asks
+ * for them by name.
+ */
+private val expertTunables = setOf(
+    // memory internals
+    "dirty_bytes", "dirty_background_bytes", "page_cluster", "min_free",
+    "extra_free", "watermark_scale", "overcommit", "overcommit_ratio",
+    "stat_interval", "laptop_mode", "extfrag", "ksm_sleep", "ksm_pages",
+    // scheduler internals
+    "child_first", "rt_runtime", "cfs_slice", "rr_slice", "uclamp_min",
+    "uclamp_max", "timer_migration", "perf_time",
+    // frame tuning internals
+    "fb_threshold", "frame_headroom", "frame_variance", "frame_runtime",
+    "floor_opp", "rescue_step", "rescue_enhance",
+    // network internals
+    "mtu_probing", "ecn", "timestamps", "dsack", "window_scaling",
+    "slow_start_idle", "no_metrics", "syn_retries", "synack_retries",
+    "notsent_lowat", "ttl", "backlog", "netdev_budget", "somaxconn",
+    "rmem_max", "wmem_max", "rmem_default", "wmem_default", "busy_poll",
+    "busy_read", "cubic_beta", "hystart", "friendliness",
+    // storage & files internals
+    "nr_requests", "add_random", "iostats", "nomerges", "rq_affinity",
+    "fuse_bgreq", "lease_break", "leases", "dir_notify", "aio_max", "pipe_max",
+    // log & RCU internals
+    "printk_time", "console_suspend", "devkmsg", "rcu_expedited"
+)
+
 /** Every runtime kernel setting, searchable, each showing what the kernel holds. */
 @Composable
 fun TunablesView() {
     var states by remember { mutableStateOf<List<TunableState>?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf<TunableGroup?>(null) }
+    var showExpert by rememberSaveable { mutableStateOf(false) }
     var restore by remember { mutableStateOf(TunablesRepository.restoreOnBoot) }
     var changed by remember { mutableStateOf(TunablesRepository.changedIds()) }
     var note by remember { mutableStateOf("") }
@@ -109,9 +140,11 @@ fun TunablesView() {
     }
     val shown = all.filter {
         val info = OptionInfoCatalog.forTunable(it.tunable.id)
-        (group == null || it.tunable.group == group) &&
+        val visible = showExpert || query.isNotBlank() || it.tunable.id !in expertTunables
+        (group == null || it.tunable.group == group) && visible &&
             (query.isBlank() || "${it.tunable.title} ${it.tunable.help} ${it.tunable.id} ${info?.title.orEmpty()} ${info?.body.orEmpty()}".contains(query.trim(), ignoreCase = true))
     }
+    val expertCount = all.count { it.tunable.id in expertTunables }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -140,6 +173,18 @@ fun TunablesView() {
                         )
                     }
                 }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Show expert settings ($expertCount)",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                PoxSwitch(
+                    checked = showExpert,
+                    onCheckedChange = { showExpert = it },
+                    modifier = Modifier.semantics { contentDescription = "Show expert settings" }
+                )
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Reapply my changes after reboot", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
