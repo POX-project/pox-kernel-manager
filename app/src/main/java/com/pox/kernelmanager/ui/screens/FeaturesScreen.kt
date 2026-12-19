@@ -5,6 +5,9 @@ import com.pox.kernelmanager.ui.components.PoxSwitch
 import com.pox.kernelmanager.ui.theme.LocalNavInset
 import com.pox.kernelmanager.ui.components.Choice
 import com.pox.kernelmanager.ui.components.ChoiceRow
+import com.pox.kernelmanager.ui.components.InfoButton
+import com.pox.kernelmanager.ui.components.InfoLabel
+import com.pox.kernelmanager.ui.info.OptionInfoCatalog
 import com.pox.kernelmanager.ui.theme.PoxCard
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -240,6 +243,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "Auto-KP Screen-Off Saver",
+                info = OptionInfoCatalog.forFeature("KPROFILES"),
                 description = "Automatically forces Battery profile (Mode 1) on screen lock and restores profile upon display wake (/sys/kernel/kprofiles/auto_kp)",
                 isChecked = uiState.features.autoKpEnabled,
                 onCheckedChange = { viewModel.setAutoKp(it) },
@@ -439,6 +443,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "FPSGO Touch Boost",
+                info = OptionInfoCatalog.forFeature("TOUCH_BOOST"),
                 description = "Raises the target OPP on touch via /proc/perfmgr/tchbst/user/usrtch",
                 isChecked = uiState.features.touchBoost240Hz,
                 onCheckedChange = { viewModel.setTouchBoost(it) },
@@ -551,6 +556,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "OPP Voltage Brownout Guard & Anti-Freeze",
+                info = OptionInfoCatalog.forFeature("PHONE_HEALTH_CALIBRATION"),
                 description = "Prevents Cortex-A76 big core voltage collapse on degraded or low cells, elevating Little A55 schedutil up-ramp to guarantee 0 UI freezes",
                 isChecked = uiState.features.oppVoltageGuard,
                 onCheckedChange = { viewModel.setOppVoltageGuard(it) },
@@ -600,6 +606,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "Hardware Fast Charging",
+                info = OptionInfoCatalog.forFeature("FAST_CHARGE"),
                 description = "Hardware fast charging negotiation with custom wattage locking (/proc/perfmgr/fast_charge)",
                 isChecked = uiState.features.fastChargeEnabled,
                 onCheckedChange = { viewModel.toggleFastCharge(it) },
@@ -773,6 +780,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "Direct-Power Bypass Mode",
+                info = OptionInfoCatalog.forFeature("BYPASS_CHARGING"),
                 description = "Power phone directly via charger port, halting battery heating and degradation during gaming or heavy workloads",
                 isChecked = uiState.features.bypassCharging,
                 onCheckedChange = { viewModel.toggleBypassCharging(it) },
@@ -782,6 +790,7 @@ fun FeaturesScreenContent(
 
             FeatureSliderCard(
                 title = "Charging Stop Limit",
+                info = OptionInfoCatalog.forFeature("CHARGE_LIMIT"),
                 valueLabel = "${uiState.features.chargeLimitPercent}%",
                 description = "Stops charging when battery reaches this threshold to prolong lifespan",
                 value = uiState.features.chargeLimitPercent.toFloat(),
@@ -811,6 +820,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "Hardware Thermal Guard",
+                info = OptionInfoCatalog.forFeature("THERMAL_GUARD"),
                 description = "Clamps charging current when battery temperature exceeds ${uiState.features.tempLimitC}°C",
                 isChecked = uiState.features.thermalGuardEnabled,
                 onCheckedChange = { viewModel.toggleThermalGuard(it, uiState.features.tempLimitC) },
@@ -830,6 +840,7 @@ fun FeaturesScreenContent(
 
                 FeatureSwitchCard(
                     title = "Camera 4K60 FPS Mode",
+                    info = OptionInfoCatalog.forFeature("CAMERA_4K60"),
                     description = "Requests a 60 FPS mode from supported GW1 sensor drivers. Recording also depends on the ROM and encoder.",
                     isChecked = uiState.features.camera4k60Enabled,
                     onCheckedChange = { viewModel.toggleCamera4k60(it) },
@@ -839,6 +850,7 @@ fun FeaturesScreenContent(
 
                 FeatureSwitchCard(
                     title = "Cinema Display Preview",
+                    info = OptionInfoCatalog.forFeature("CAMERA_SLOG3"),
                     description = "Applies the cinema color preset to the display.",
                     isChecked = uiState.features.slog3Enabled,
                     onCheckedChange = { viewModel.toggleSlog3(it) },
@@ -864,6 +876,7 @@ fun FeaturesScreenContent(
 
                 FeatureSliderCard(
                     title = "BegoTorch Hardware Overdrive",
+                    info = OptionInfoCatalog.forFeature("TORCH_BRIGHTNESS"),
                     valueLabel = torchLabel,
                     description = "Direct MT6360 PMIC 10-step graded torch current (/proc/perfmgr/torch_brightness clamped at 325mA)",
                     value = torchLevel.toFloat(),
@@ -930,6 +943,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "Tethering TTL 64 / HL 64 Hotspot Uncap",
+                info = OptionInfoCatalog.forFeature("TTL_64"),
                 description = "Applies netfilter mangle rules to bypass carrier hotspot tethering throttle",
                 isChecked = uiState.features.ttl64Enabled,
                 onCheckedChange = { viewModel.toggleTtl64(it) },
@@ -947,6 +961,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "BORE Burst Response Enhancer",
+                info = OptionInfoCatalog.forFeature("BORE_SCHEDULER"),
                 description = "Uses task burst length when calculating scheduler priority.",
                 isChecked = uiState.features.schedBoreEnabled,
                 onCheckedChange = { viewModel.setSchedBore(it) },
@@ -956,6 +971,7 @@ fun FeaturesScreenContent(
 
             FeatureSliderCard(
                 title = "BORE Burst Penalty Scale",
+                info = OptionInfoCatalog.get("bore_scale"),
                 valueLabel = "${uiState.features.schedBurstPenaltyScale}",
                 description = "Penalty multiplier (0-4095, default 1536) governing how rapidly continuous background tasks lose priority",
                 value = uiState.features.schedBurstPenaltyScale.toFloat(),
@@ -968,6 +984,7 @@ fun FeaturesScreenContent(
 
             FeatureSliderCard(
                 title = "BORE Burst Penalty Offset",
+                info = OptionInfoCatalog.get("bore_offset"),
                 valueLabel = "${uiState.features.schedBurstPenaltyOffset}",
                 description = "Baseline burst duration offset before penalty scaling engages (0-63, default 24)",
                 value = uiState.features.schedBurstPenaltyOffset.toFloat(),
@@ -1018,6 +1035,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "Power-Efficient Workqueues",
+                info = OptionInfoCatalog.forFeature("WORKQUEUE_POWER_EFFICIENT"),
                 description = "Groups unbound workqueues to avoid waking idle CPU cores (/sys/module/workqueue/parameters/power_efficient)",
                 isChecked = uiState.features.wqPowerEfficient,
                 onCheckedChange = { viewModel.toggleWqPowerEfficient(it) },
@@ -1027,6 +1045,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "WALT CPU Utilization",
+                info = OptionInfoCatalog.forFeature("WALT_CPU_UTIL"),
                 description = "Uses Window-Assisted Load Tracking for faster CPU frequency ramp-up (/proc/sys/kernel/sched_use_walt_cpu_util)",
                 isChecked = uiState.features.waltCpuUtil,
                 onCheckedChange = { viewModel.toggleWaltCpuUtil(it) },
@@ -1036,6 +1055,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "WALT Task Utilization",
+                info = OptionInfoCatalog.forFeature("WALT_TASK_UTIL"),
                 description = "Uses WALT task load signals for task placement on optimal cores (/proc/sys/kernel/sched_use_walt_task_util)",
                 isChecked = uiState.features.waltTaskUtil,
                 onCheckedChange = { viewModel.toggleWaltTaskUtil(it) },
@@ -1045,6 +1065,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "C-State Aware Scheduling",
+                info = OptionInfoCatalog.forFeature("SCHED_CSTATE_AWARE"),
                 description = "Prefers waking CPUs in shallower idle states to save energy and latency (/proc/sys/kernel/sched_cstate_aware)",
                 isChecked = uiState.features.schedCstateAware,
                 onCheckedChange = { viewModel.toggleSchedCstateAware(it) },
@@ -1062,6 +1083,7 @@ fun FeaturesScreenContent(
 
             FeatureSliderCard(
                 title = "VM Swappiness",
+                info = OptionInfoCatalog.forFeature("VM_SWAPPINESS"),
                 valueLabel = "${uiState.features.vmSwappiness}",
                 description = "Aggressiveness of kernel page swapping to zRAM (/proc/sys/vm/swappiness)",
                 value = uiState.features.vmSwappiness.toFloat(),
@@ -1074,6 +1096,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "xswapd Background Engine",
+                info = OptionInfoCatalog.forFeature("XSWAPD"),
                 description = "Offloads memory swap compression to unbound kernel workers, preventing binder stalls and launcher redraws",
                 isChecked = uiState.features.xswapdEnabled,
                 onCheckedChange = { viewModel.toggleXswapd(it) },
@@ -1134,6 +1157,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "Double Tap to Wake (DT2W)",
+                info = OptionInfoCatalog.forFeature("DT2W"),
                 description = "Wake screen by double tapping touch panel in deep sleep",
                 isChecked = uiState.features.doubleTapToWake,
                 onCheckedChange = { viewModel.toggleDt2w(it) },
@@ -1143,6 +1167,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "True Tone Liquid Retina D65",
+                info = OptionInfoCatalog.forFeature("TRUE_TONE"),
                 description = "Calibrated D65 color balance reference profile for begonia LCD (/proc/perfmgr/true_tone)",
                 isChecked = uiState.features.trueToneDisplay,
                 onCheckedChange = { viewModel.toggleTrueTone(it) },
@@ -1327,6 +1352,7 @@ fun FeaturesScreenContent(
 
             FeatureSliderCard(
                 title = "Headphone Analog Gain",
+                info = OptionInfoCatalog.forFeature("HEADPHONE_GAIN"),
                 valueLabel = "+${uiState.features.headphoneGainDb} dB",
                 description = "Hardware audio amplifier gain boost for 3.5mm analog output (/proc/perfmgr/headphone_gain)",
                 value = uiState.features.headphoneGainDb.toFloat(),
@@ -1339,6 +1365,7 @@ fun FeaturesScreenContent(
 
             FeatureSliderCard(
                 title = "Microphone Analog Gain",
+                info = OptionInfoCatalog.forFeature("MIC_GAIN"),
                 valueLabel = "Level ${uiState.features.micGainLevel}",
                 description = "Direct hardware microphone input sensitivity boost (/proc/perfmgr/mic_gain)",
                 value = uiState.features.micGainLevel.toFloat(),
@@ -1413,6 +1440,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "Wakelock Blocker",
+                info = OptionInfoCatalog.forFeature("WAKELOCK_BLOCKER"),
                 description = "Blocks a kernel-defined list of wake sources.",
                 isChecked = uiState.features.wakelockBlockerEnabled,
                 onCheckedChange = { viewModel.toggleWakelockBlocker(it) },
@@ -1422,6 +1450,7 @@ fun FeaturesScreenContent(
 
             FeatureSliderCard(
                 title = "Hardware Vibrator Strength",
+                info = OptionInfoCatalog.forFeature("VIBRATOR_STRENGTH"),
                 valueLabel = "${uiState.features.vibratorStrengthPercent}%",
                 description = "Selects the vibrator driver’s strength step.",
                 value = uiState.features.vibratorStrengthPercent.toFloat(),
@@ -1439,6 +1468,7 @@ fun FeaturesScreenContent(
 
             FeatureSwitchCard(
                 title = "DriveDroid CD-ROM mode",
+                info = OptionInfoCatalog.forFeature("DRIVEDROID"),
                 description = "New USB backing media opens as a read-only CD-ROM. Eject and reload the image to change its mode.",
                 isChecked = uiState.features.driveDroidCdrom,
                 onCheckedChange = { viewModel.toggleDriveDroidCdrom(it) },
@@ -1450,6 +1480,7 @@ fun FeaturesScreenContent(
 
             FeatureSliderCard(
                 title = "UFS Queue Readahead",
+                info = OptionInfoCatalog.forFeature("READ_AHEAD"),
                 valueLabel = "${uiState.features.readAheadKb} KB",
                 description = "Readahead buffer size for sequential flash throughput",
                 value = uiState.features.readAheadKb.toFloat(),
@@ -1463,11 +1494,9 @@ fun FeaturesScreenContent(
 
             if (uiState.features.availableSchedulers.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(
+                InfoLabel(
                     text = "I/O SCHEDULER",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
+                    info = OptionInfoCatalog.get("io_scheduler"),
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -1486,11 +1515,9 @@ fun FeaturesScreenContent(
 
             if (uiState.features.availableGovernors.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(16.dp))
-                Text(
+                InfoLabel(
                     text = "CPU GOVERNOR",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
+                    info = OptionInfoCatalog.get("cpu_governor"),
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -1510,11 +1537,9 @@ fun FeaturesScreenContent(
 
             if (uiState.features.isSupported(TuningFeature.ZRAM_SIZE)) {
                 Spacer(modifier = Modifier.height(16.dp))
-                Text(
+                InfoLabel(
                     text = "ZRAM BACKING SIZE",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
+                    info = OptionInfoCatalog.get("zram_size"),
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(modifier = Modifier.height(6.dp))

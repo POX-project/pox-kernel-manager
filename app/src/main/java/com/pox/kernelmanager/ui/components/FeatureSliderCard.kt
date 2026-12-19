@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pox.kernelmanager.ui.theme.PoxCard
+import com.pox.kernelmanager.ui.info.OptionInfo
 import kotlin.math.roundToInt
 
 @Composable
@@ -31,7 +32,8 @@ fun FeatureSliderCard(
     onValueConfirmed: ((Float) -> Unit)? = null,
     formatLabel: ((Float) -> String)? = null,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    info: OptionInfo? = null
 ) {
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -89,6 +91,10 @@ fun FeatureSliderCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                if (info != null) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    InfoButton(info)
+                }
                 Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     shape = MaterialTheme.shapes.small,

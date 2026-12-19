@@ -28,6 +28,7 @@ import com.pox.kernelmanager.data.learning.AdaptiveLearningManager
 import com.pox.kernelmanager.data.learning.CalibrationProgress
 import com.pox.kernelmanager.data.repo.TuningRepository
 import com.pox.kernelmanager.ui.components.FeatureSwitchCard
+import com.pox.kernelmanager.ui.info.OptionInfoCatalog
 import com.pox.kernelmanager.ui.components.PoxTopAppBar
 import com.pox.kernelmanager.ui.components.SectionHeader
 import com.pox.kernelmanager.ui.theme.PoxCard
@@ -93,6 +94,7 @@ fun CalibrationScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
             FeatureSwitchCard(
                 title = "Use calibration data",
+                info = OptionInfoCatalog.get("use_calibration"),
                 description = "Let tuning presets use measurements saved by calibration.",
                 isChecked = learningStats.isAutoEnabled,
                 onCheckedChange = { enabled ->

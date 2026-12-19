@@ -34,6 +34,8 @@ import com.pox.kernelmanager.data.repo.TunableState
 import com.pox.kernelmanager.data.repo.TunablesRepository
 import com.pox.kernelmanager.ui.components.Choice
 import com.pox.kernelmanager.ui.components.ChoiceRow
+import com.pox.kernelmanager.ui.components.InfoButton
+import com.pox.kernelmanager.ui.info.OptionInfoCatalog
 import com.pox.kernelmanager.ui.theme.LocalNavInset
 import com.pox.kernelmanager.ui.theme.PoxCard
 import kotlinx.coroutines.launch
@@ -106,8 +108,9 @@ fun TunablesView() {
         return
     }
     val shown = all.filter {
+        val info = OptionInfoCatalog.forTunable(it.tunable.id)
         (group == null || it.tunable.group == group) &&
-            (query.isBlank() || "${it.tunable.title} ${it.tunable.help} ${it.tunable.id}".contains(query.trim(), ignoreCase = true))
+            (query.isBlank() || "${it.tunable.title} ${it.tunable.help} ${it.tunable.id} ${info?.title.orEmpty()} ${info?.body.orEmpty()}".contains(query.trim(), ignoreCase = true))
     }
 
     LazyColumn(
@@ -187,6 +190,7 @@ fun TunablesView() {
 @Composable
 private fun TunableCard(state: TunableState, changed: Boolean, onSet: (String) -> Unit, onReset: () -> Unit) {
     val tunable = state.tunable
+    val info = OptionInfoCatalog.forTunable(tunable.id)
     PoxCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             val control = tunable.control
@@ -196,12 +200,19 @@ private fun TunableCard(state: TunableState, changed: Boolean, onSet: (String) -
             } ?: Modifier
             Row(Modifier.fillMaxWidth().then(flip), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        tunable.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(tunable.help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            info?.title ?: tunable.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (info != null) {
+                            Spacer(Modifier.width(6.dp))
+                            InfoButton(info)
+                        }
+                    }
+                    Text(info?.body ?: tunable.help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (control is Control.Toggle) {
                     PoxSwitch(

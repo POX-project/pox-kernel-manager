@@ -1,5 +1,7 @@
 package com.pox.kernelmanager.ui.screens
 
+import com.pox.kernelmanager.ui.info.OptionInfoCatalog
+
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -134,10 +136,10 @@ fun AppRulesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         }
                     }
                 }
-                FeatureSwitchCard("Block camera", "Apps cannot open either camera.", now.camera, { set(now.copy(camera = it)) })
-                FeatureSwitchCard("Mute microphone", "Recording apps hear silence. Phone calls still work.", now.mic, { set(now.copy(mic = it)) })
-                FeatureSwitchCard("Stop motion sensors", "Accelerometer, gyroscope, compass and step counting.", now.motion, { set(now.copy(motion = it)) })
-                FeatureSwitchCard("Stop light sensor", "Automatic brightness holds its last value.", now.light, { set(now.copy(light = it)) })
+                FeatureSwitchCard("Block camera", "Apps cannot open either camera.", now.camera, { set(now.copy(camera = it)) }, info = OptionInfoCatalog.get("block_camera"))
+                FeatureSwitchCard("Mute microphone", "Recording apps hear silence. Phone calls still work.", now.mic, { set(now.copy(mic = it)) }, info = OptionInfoCatalog.get("block_mic"))
+                FeatureSwitchCard("Stop motion sensors", "Accelerometer, gyroscope, compass and step counting.", now.motion, { set(now.copy(motion = it)) }, info = OptionInfoCatalog.get("block_motion"))
+                FeatureSwitchCard("Stop light sensor", "Automatic brightness holds its last value.", now.light, { set(now.copy(light = it)) }, info = OptionInfoCatalog.get("block_light"))
             }
         }
     }

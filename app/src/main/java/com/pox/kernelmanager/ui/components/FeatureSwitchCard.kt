@@ -13,6 +13,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pox.kernelmanager.ui.info.OptionInfo
 
 @Composable
 fun FeatureSwitchCard(
@@ -22,7 +23,8 @@ fun FeatureSwitchCard(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    info: OptionInfo? = null
 ) {
     val haptic = LocalHapticFeedback.current
     PoxCard(
@@ -54,12 +56,19 @@ fun FeatureSwitchCard(
                 Spacer(modifier = Modifier.width(14.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (info != null) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        InfoButton(info)
+                    }
+                }
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodyMedium,

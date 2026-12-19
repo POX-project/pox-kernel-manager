@@ -34,6 +34,7 @@ import com.pox.kernelmanager.data.learning.AdaptiveLearningManager
 import com.pox.kernelmanager.data.learning.CalibrationProgress
 import com.pox.kernelmanager.data.repo.TuningRepository
 import com.pox.kernelmanager.ui.components.FeatureSwitchCard
+import com.pox.kernelmanager.ui.info.OptionInfoCatalog
 import com.pox.kernelmanager.ui.components.PoxTopAppBar
 import com.pox.kernelmanager.ui.components.SectionHeader
 import com.pox.kernelmanager.ui.theme.PoxCard
@@ -59,6 +60,7 @@ private fun ThermalSwitch() {
     }
     FeatureSwitchCard(
         title = "Thermal throttling off",
+        info = OptionInfoCatalog.get("thermal_off"),
         description = "Full CPU and GPU speed however warm the phone gets. Turns back on after a restart.",
         isChecked = state,
         onCheckedChange = { if (it) confirming = true else set(false) }
@@ -128,6 +130,7 @@ fun SettingsScreen(
             var restoreOnBoot by remember { mutableStateOf(TuningRepository.shouldRestoreProfileOnBoot()) }
             FeatureSwitchCard(
                 title = "Reapply saved profile on boot",
+                info = OptionInfoCatalog.get("reapply_profile"),
                 description = "Restore the last applied tuning preset after reboot.",
                 isChecked = restoreOnBoot,
                 onCheckedChange = {
