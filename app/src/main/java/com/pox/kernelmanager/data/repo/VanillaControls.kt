@@ -3,6 +3,7 @@ package com.pox.kernelmanager.data.repo
 import android.content.Context
 import android.os.Process
 import com.pox.kernelmanager.PoxApplication
+import com.pox.kernelmanager.data.root.ShellUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -92,8 +93,14 @@ object VanillaControls {
             .all { it }
     }
 
-    private fun write(key: String, value: Int): Boolean =
-        runCatching { File(CONFIG).writeText("$key=$value\n") }.isSuccess
+    private suspend fun write(key: String, value: Int): Boolean {
+        val line = "$key=$value\n"
+        // With root the kernel lets us tune anything, so go through su. Without
+        // it, only the release-signed Manager may write, from its own uid.
+        if (ShellUtils.isRootAvailable())
+            return ShellUtils.fastWrite(CONFIG, line)
+        return runCatching { File(CONFIG).writeText(line) }.isSuccess
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
