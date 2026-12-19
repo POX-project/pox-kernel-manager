@@ -73,6 +73,41 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
+      - name: Upload APK to Gofile
+        id: gofile
+        continue-on-error: true
+        env:
+          GOFILE_TOKEN: ${{ secrets.GOFILE_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          args=(-F "file=@${APK};type=application/vnd.android.package-archive")
+          if [[ -n "${GOFILE_TOKEN:-}" ]]; then
+            args+=(-F "token=${GOFILE_TOKEN}")
+          fi
+          server="$(curl -fsSL https://api.gofile.io/servers | jq -r '.data.servers[0].name // empty')"
+          [[ -n "$server" ]] || server="store1"
+          link=""
+          for attempt in 1 2 3; do
+            response="$(curl -fsSL --retry 2 "https://${server}.gofile.io/contents/uploadfile" "${args[@]}" || true)"
+            link="$(printf '%s' "$response" | jq -r '.data.downloadPage // empty')"
+            [[ "$link" == https://* ]] && break
+            echo "::warning::Gofile attempt ${attempt} did not return a download page."
+            sleep 10
+          done
+          echo "Gofile: ${link}"
+          # Surface the download link as a GitHub Actions annotation and job summary.
+          if [[ -n "${link}" ]]; then
+            echo "::notice title=Gofile APK::${link}"
+            {
+              echo "### Gofile download"
+              echo "${link}"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning title=Gofile::No download page returned; see app-debug artifact."
+          fi
+          echo "link=${link}" >> "${GITHUB_OUTPUT:-/dev/null}" 2>/dev/null || true
+
   unsigned:
     name: Release build (unsigned)
     if: startsWith(github.ref, 'refs/tags/v') || inputs.sign
@@ -179,6 +214,41 @@ jobs:
             (cd out && sha256sum "$(basename "$signed")" > "$(basename "$signed").sha256")
           done
           rm -f out/*.idsig
+
+      - name: Upload signed APK to Gofile
+        id: gofile
+        continue-on-error: true
+        env:
+          GOFILE_TOKEN: ${{ secrets.GOFILE_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK=$(ls out/*.apk | head -1)
+          args=(-F "file=@${APK};type=application/vnd.android.package-archive")
+          if [[ -n "${GOFILE_TOKEN:-}" ]]; then
+            args+=(-F "token=${GOFILE_TOKEN}")
+          fi
+          server="$(curl -fsSL https://api.gofile.io/servers | jq -r '.data.servers[0].name // empty')"
+          [[ -n "$server" ]] || server="store1"
+          link=""
+          for attempt in 1 2 3; do
+            response="$(curl -fsSL --retry 2 "https://${server}.gofile.io/contents/uploadfile" "${args[@]}" || true)"
+            link="$(printf '%s' "$response" | jq -r '.data.downloadPage // empty')"
+            [[ "$link" == https://* ]] && break
+            echo "::warning::Gofile attempt ${attempt} did not return a download page."
+            sleep 10
+          done
+          echo "Gofile: ${link}"
+          # Surface the download link as a GitHub Actions annotation and job summary.
+          if [[ -n "${link}" ]]; then
+            echo "::notice title=Gofile signed APK::${link}"
+            {
+              echo "### Gofile signed APK"
+              echo "${link}"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning title=Gofile::No download page returned; see app-signed artifact."
+          fi
+          echo "link=${link}" >> "${GITHUB_OUTPUT:-/dev/null}" 2>/dev/null || true
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
