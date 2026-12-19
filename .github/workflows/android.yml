@@ -98,7 +98,6 @@ jobs:
           echo "Gofile: ${link}"
           # Surface the download link as a GitHub Actions annotation and job summary.
           if [[ -n "${link}" ]]; then
-            echo "::notice title=Gofile APK::${link}"
             {
               echo "### Gofile download"
               echo "${link}"
@@ -240,7 +239,6 @@ jobs:
           echo "Gofile: ${link}"
           # Surface the download link as a GitHub Actions annotation and job summary.
           if [[ -n "${link}" ]]; then
-            echo "::notice title=Gofile signed APK::${link}"
             {
               echo "### Gofile signed APK"
               echo "${link}"
