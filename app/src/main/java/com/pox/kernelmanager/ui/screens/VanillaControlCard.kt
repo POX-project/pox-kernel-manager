@@ -128,7 +128,10 @@ fun VanillaControlCard() {
             }
 
             if (refused) {
-                Text("The kernel refused that change.", color = MaterialTheme.colorScheme.error)
+                Text(
+                    "The kernel refused that change. On an unrooted kernel this app must be the signed Pox Manager build; otherwise grant it root.",
+                    color = MaterialTheme.colorScheme.error
+                )
             }
         }
     }
